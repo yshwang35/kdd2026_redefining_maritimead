@@ -108,24 +108,24 @@
   const riskTable = `<table class="risk">${LEVELS.map(L => `<tr class="${L.name === 'DANGEROUS' ? 'on' : ''}"><td><i style="background:${L.c || '#fff'};border:1px solid #c9b48a"></i>${L.name}</td><td>${L.hi > 50 ? '\u2265 1.0' : L.lo === 0 ? '< 0.1' : L.lo + '\u2013' + L.hi} NM</td><td>${['< 3', '3\u20135', '5\u201310', '10\u201315', '\u2265 15'][LEVELS.indexOf(L)]} min</td></tr>`).join('')}</table>`;
   const steps = [
     { kicker: 'Situation', title: 'Two ships pass a few hundred metres apart',
-      html: '<p>A near miss is a <b>pairwise</b> event: neither track is unusual alone. Public AIS data has no labeled near-miss pairs, so we construct the counterpart.</p><p class="note">Camera follows the own ship (green) on a real OMTAD track. Rings are the DCPA risk bands. Hulls are drawn to scale (200 m).</p>', dur: 10 },
+      html: '<p>A near miss is a <b>pairwise</b> event: neither track is unusual alone. AIS has no labeled pairs, so we build the counterpart.</p><p class="note">Own ship (green) on a real OMTAD track. Rings: DCPA risk bands. Hulls to scale (200 m).</p>', dur: 10 },
     { kicker: 'Anchor', title: 'The scores fix when it happens',
-      html: '<p>The own-ship track is <b>never modified</b>. The encounter is centred on the top-scored timestamp, and the track is expressed in a local east-north (ENU) frame at that point.</p>',
+      html: '<p>The own track is <b>never modified</b>. The encounter is centred on the top-scored timestamp, in a local east-north frame.</p>',
       eq: ['k=\\arg\\max_j a_j,\\qquad \\text{window } \\{k-1,\\,k,\\,k+1\\}'],
-      note: 'A3 score profiles are unimodal around mid-segment. The profile in this animation is illustrative.', dur: 7 },
+      note: 'The score profile here is illustrative.', dur: 7 },
     { kicker: 'Geometry', title: 'Relative motion sets the side and the gap',
-      html: '<p>The virtual ship gets a velocity from speed statistics. The lateral direction is perpendicular to the relative velocity, and the minimum gap is drawn from the <b>DANGEROUS</b> band.</p>',
+      html: '<p>The offset is perpendicular to the relative velocity, and the minimum gap is drawn from the <b>DANGEROUS</b> band.</p>',
       eq: ['\\mathbf{u}=\\mathbf{v}^{(v)}-\\mathbf{v}^{(o)},\\quad \\mathbf{n}_k\\perp\\mathbf{u},\\quad \\widetilde{D}\\in[0.1,\\,0.3]\\ \\mathrm{NM}'],
       html2: riskTable, dur: 10 },
     { kicker: 'Equation', title: 'Offset the own track, closest at k',
-      html: '<p>Each virtual fix is the own-ship fix plus a lateral offset. The gap equals <i>D\u0303</i> at <i>k</i> and grows smoothly away from it, and <b>n</b><sub><i>t</i></sub> rotates so the virtual ship is not a parallel copy.</p>',
+      html: '<p>Each virtual fix is the own fix plus a lateral offset. The gap is <i>D\u0303</i> at <i>k</i> and grows away from it.</p>',
       eq: ['\\mathbf{p}^{(v)}_t=\\mathbf{p}^{(o)}_t+d_t\\,\\mathbf{n}_t,\\qquad t=0,\\dots,T-1'],
-      note: 'Speed and course of the virtual ship come from finite differences of its positions.', dur: 11 },
+      note: 'The virtual ship\u2019s speed and course follow from its positions.', dur: 11 },
     { kicker: 'Label', title: 'Label both rows of the pair',
-      html: '<p>The sample stacks the two tracks into 2<i>T</i> rows. The same three timestamps are labeled on both, which limits an event to at most three hours.</p>',
+      html: '<p>The two tracks form 2<i>T</i> rows. The same three timestamps are labeled on both.</p>',
       eq: ['\\begin{aligned}&\\tilde{\\mathcal{R}}=[\\mathcal{R};\\mathcal{V}],\\quad \\mathbf{y}\\in\\{0,1\\}^{2T}\\\\ &y_t=1\\ \\text{for}\\ t\\in\\{k-1,k,k+1\\},\\ 0\\ \\text{otherwise}\\end{aligned}'], dur: 7 },
     { kicker: 'Any track', title: 'Same equation, any own ship',
-      html: '<p>The construction needs only the own ship\u2019s positions and velocity, which every AIS feed has. The gap comes from published DCPA thresholds, not from this dataset.</p><p class="note">Three more real OMTAD own-ship tracks. The lens shows the closest approach.</p>', dur: 15 }
+      html: '<p>Only the own ship\u2019s positions and velocity are needed, and the gap comes from published DCPA thresholds.</p><p class="note">Three more OMTAD own-ship tracks. The lens shows the closest approach.</p>', dur: 15 }
   ];
   steps[2].html += steps[2].html2;
 

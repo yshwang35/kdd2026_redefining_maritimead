@@ -51,7 +51,7 @@
     };
   }
   const POS = Object.fromEntries(Object.entries(TRACKS).map(([k, P]) => [k, prepTrack(P)]));
-  const SNAP = Array.from({ length: 11 }, (_, j) => j / 10);           // footprints every 10% of the voyage
+  const SNAP = Array.from({ length: 10 }, (_, j) => j / 9);            // footprints every 1/9 of the voyage
   const rare = (k, s) => k === 'yellow' && s >= 0.55 && s <= 0.95;      // what a rarity rule flags: the unusual turn
   const near = (k, s) => (k === 'blue' || k === 'green') && s >= 0.7 && s <= 0.8;   // what the A3 equation flags
 

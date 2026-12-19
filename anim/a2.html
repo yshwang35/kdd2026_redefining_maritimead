@@ -41,21 +41,23 @@
     for (let k = 1; k < T; k++) { dS[k] = Math.abs(sog[k] - sog[k - 1]); dC[k] = Math.abs(A.wrap180(cog[k] - cog[k - 1])); }
     const muS = Math.max(A.mean(dS.slice(1)), 0.1), muC = Math.max(A.mean(dC.slice(1)), 0.5);
     const Q = P.map(p => p.slice()), vS = sog.slice(), vC = cog.slice(), steps = [];
-    let p = P[start - 1], v = A.dist(P[start - 1], P[start]) / DT, h = A.bearing(P[start - 1], P[start]);
+    // Injection: the observed speed and course of each hour are pushed, and the position is integrated from them.
     for (let j = 0; j < inj; j++) {
-      const t = win[j], v0 = v, h0 = h, from = p;
-      v = v + TH_V * (1 + a[t]) * muS * A.KN;
-      h = h + sign * TH_H * (1 + a[t]) * muC;
-      p = A.add(p, A.headingVec(h), v * DT);
-      Q[t] = p; vS[t] = v / A.KN; vC[t] = (h + 360) % 360;
-      steps.push({ t, from, to: p, v0, h0, v, h, phase: 'inject' });
+      const t = win[j], from = Q[t - 1];
+      const v0 = A.dist(P[t - 1], P[t]) / DT, h0 = A.bearing(P[t - 1], P[t]);
+      const v = v0 + TH_V * (1 + a[t]) * muS * A.KN, h = h0 + sign * TH_H * (1 + a[t]) * muC;
+      Q[t] = A.add(from, A.headingVec(h), v * DT);
+      vS[t] = v / A.KN; vC[t] = (h + 360) % 360;
+      steps.push({ t, from, to: Q[t], v0, h0, v, h, phase: 'inject' });
     }
-    const te = win[inj - 1], target = Math.min(te + rec + 1, T - 1);
-    const wts = win.slice(inj).map(t => 1 + a[t]).concat([1]), tot = wts.reduce((x, y) => x + y, 0);
+    // Recovery: the offset from the route eases back to zero, paced by the scores.
+    const te = win[inj - 1], target = Math.min(te + rec + 1, T - 1), off = A.sub(Q[te], P[te]);
+    // When the window ends the segment, the track is back on the route at its last fix.
+    const wts = win.slice(inj).map(t => 1 + a[t]).concat(win[K - 1] < T - 1 ? [1] : []), tot = wts.reduce((x, y) => x + y, 0);
     let cum = 0;
     win.slice(inj).forEach((t, r) => {
-      cum += wts[r]; const f = cum / tot, from = Q[t - 1];
-      Q[t] = A.vlerp(Q[te], P[target], f);
+      cum += wts[r]; const f = A.smooth(cum / tot), from = Q[t - 1];
+      Q[t] = A.add(P[t], off, 1 - f);
       vS[t] = A.dist(from, Q[t]) / DT / A.KN; vC[t] = A.bearing(from, Q[t]);
       steps.push({ t, from, to: Q[t], phase: 'recover', f });
     });
@@ -66,6 +68,19 @@
   const M = synth('2018CargoApr113-6', 1);
   const GEN = [synth('2018CargoApr105-5', -1), synth('2018CargoApr140-3', 1), synth('2018CargoApr101-1', -1)];
 
+  // The synthesized track is drawn as a Catmull-Rom curve through its hourly fixes, from the last normal fix to the rejoin point.
+  function cr(D, x) {
+    const Q = D.Q, T = D.T, k = Math.max(0, Math.min(T - 2, Math.floor(x))), f = A.clamp(x - k);
+    if (k < D.win[0] - 1 || k >= D.target) return A.vlerp(Q[k], Q[k + 1], f);
+    const p0 = Q[Math.max(0, k - 1)], p1 = Q[k], p2 = Q[k + 1], p3 = Q[Math.min(T - 1, k + 2)], f2 = f * f, f3 = f2 * f;
+    return [0, 1].map(i => 0.5 * (2 * p1[i] + (p2[i] - p0[i]) * f + (2 * p0[i] - 5 * p1[i] + 4 * p2[i] - p3[i]) * f2 + (3 * p1[i] - p0[i] - 3 * p2[i] + p3[i]) * f3));
+  }
+  function curve(D, x0, x1, F, o) {
+    const n = Math.max(1, Math.ceil((x1 - x0) * 16)), pts = [];
+    for (let i = 0; i <= n; i++) pts.push(F(cr(D, x0 + (x1 - x0) * i / n)));
+    return A.pl(pts, o);
+  }
+  const crHead = (D, x) => A.bearing(cr(D, Math.max(0, x - 0.03)), cr(D, Math.min(D.T - 1, x + 0.03)));
   const base = cam => A.sea(W, H) + A.grid(cam, W, H);
   const decor = cam => A.scalebar(cam, W, H, 'km') + A.north(W, { y: H - 48, x: 22 });
   const isW = (D, t) => D.win.includes(t);
@@ -77,9 +92,9 @@
   function deviated(D, F, upto = 99, o = {}) {   // the synthesized track through the window
     const s0 = D.win[0] - 1, last = Math.min(D.win[D.win.length - 1] + 1, D.T - 1);
     const ids = []; for (let t = s0; t <= last; t++) if (t <= upto || t === s0) ids.push(t);
-    let s = A.pl(ids.map(t => F(D.Q[t])), { c: C.r, w: 2.4, op: o.op });
+    let s = curve(D, s0, ids[ids.length - 1], F, { c: C.r, w: 2.4, op: o.op });
     ids.forEach(t => { if (isW(D, t)) s += A.cross(F(D.Q[t]), 5.2, C.r, { w: 2.5, op: o.op }); });
-    if (o.links) ids.forEach(t => { if (isW(D, t)) s += A.line(F(D.P[t]), F(D.Q[t]), { c: C.r, w: 1, dash: '3 4', op: 0.45 }); });
+    if (o.links) ids.forEach(t => { if (isW(D, t)) s += A.line(F(D.P[t]), F(D.Q[t]), { c: C.r, w: 1, dash: '3 4', op: 0.3 }); });
     return s;
   }
   const aBars = (D, o = {}) => ({
@@ -91,23 +106,23 @@
 
   const steps = [
     { kicker: 'Situation', title: 'A sudden maneuver off the route',
-      html: '<p>Over a few hours the ship <b>speeds up and swings its course</b> away from its usual leg, then works its way back. Position, speed and course all change together, so the motion stays physically consistent.</p><p class="note">Real OMTAD segment. Dashed green: the usual route. Red: the deviated track.</p>', dur: 10 },
+      html: '<p>For a few hours the ship <b>speeds up and turns</b> off its usual leg, then eases back. Position, speed and course change together.</p><p class="note">Real OMTAD segment. Dashed green: usual route. Red: deviated track.</p>', dur: 10 },
     { kicker: 'Usual change', title: 'Measure the usual hour-to-hour change',
-      html: '<p>We average how much SOG and COG change between consecutive fixes. A deviation is defined relative to this segment\u2019s own variation.</p>',
+      html: '<p>We average how much SOG and COG change per hour. The deviation is measured in these units.</p>',
       eq: ['\\begin{aligned}\\mu_{\\Delta\\mathrm{SOG}}&=\\tfrac{1}{T-1}\\textstyle\\sum_{k=1}^{T-1}|\\Delta\\mathrm{SOG}_k|\\\\ \\mu_{\\Delta\\mathrm{COG}}&=\\tfrac{1}{T-1}\\textstyle\\sum_{k=1}^{T-1}|\\Delta\\mathrm{COG}_k|\\end{aligned}'], dur: 7 },
     { kicker: 'LLM score', title: 'The LLM picks a window',
-      html: '<p>A2 is a run, not a point. We take <b>K consecutive timestamps</b> around the top-scored one (here <i>K/T</i> = 0.5). The first 2/3 inject the deviation and the last 1/3 recover.</p>',
-      note: 'Scores shown are Qwen3-8B outputs for this segment.', dur: 6.5 },
+      html: '<p>We take <b>K consecutive timestamps</b> around the top score (here <i>K/T</i> = 0.5): 2/3 to inject, 1/3 to recover.</p>',
+      note: 'Qwen3-8B scores for this segment.', dur: 6.5 },
     { kicker: 'Equation', title: 'Perturb, integrate, recover',
-      html: '<p>Starting from the last normal state, SOG and COG are pushed by \u03b8 (1 + <i>a<sub>t</sub></i>) times their usual change, and the next position is <b>integrated</b> from them. Then the track converges back.</p>',
+      html: '<p>SOG and COG are pushed by \u03b8 (1 + <i>a<sub>t</sub></i>) times their usual change, and the next position is <b>integrated</b> from them. Then the track eases back.</p>',
       eq: ['\\begin{aligned}\\widetilde{\\mathrm{SOG}}_t&=\\mathrm{SOG}_t+\\theta_v(1+a_t)\\,\\mu_{\\Delta\\mathrm{SOG}}\\\\ \\widetilde{\\mathrm{COG}}_t&=\\mathrm{COG}_t+\\theta_h(1+a_t)\\,\\mu_{\\Delta\\mathrm{COG}}\\\\ \\tilde{\\mathbf{p}}_{t+1}&=\\tilde{\\mathbf{p}}_t+\\widetilde{\\mathrm{SOG}}_t\\,\\Delta t\\,[\\cos\\widetilde{\\mathrm{COG}}_t,\\ \\sin\\widetilde{\\mathrm{COG}}_t]^{\\top}\\end{aligned}'],
-      note: '\u03b8<sub>v</sub> = \u03b8<sub>h</sub> = 2. The changes accumulate over the window.', dur: 15 },
+      note: '\u03b8<sub>v</sub> = \u03b8<sub>h</sub> = 2. The offset builds up through the position recursion.', dur: 15 },
     { kicker: 'Label', title: 'Label the whole window',
-      html: '<p>Every injected or recovering timestamp is labeled 1. The labels follow the rule, so they are exact by construction.</p>',
+      html: '<p>Every injected or recovering timestamp is labeled 1.</p>',
       eq: ['y_t=\\begin{cases}1 & t \\in \\text{window}\\\\ 0 & \\text{otherwise}\\end{cases}'],
-      note: 'A2 leaves a clear kinematic signature. Baselines reach AUROC above 90 here.', dur: 6 },
+      note: 'A2 leaves a clear kinematic signature. The best AUROC is above 94.', dur: 6 },
     { kicker: 'Any track', title: 'Same equation, any track',
-      html: '<p>The push is measured in units of each segment\u2019s own SOG and COG variation, so fast and slow legs get deviations of matching character.</p><p class="note">Three more real OMTAD segments with their own scores.</p>', dur: 15 }
+      html: '<p>The push is in units of each segment\u2019s own variation, so fast and slow legs get matching deviations.</p><p class="note">Three more OMTAD segments with their own scores.</p>', dur: 15 }
   ];
 
   const svg = document.getElementById('map'), strip = document.getElementById('strip');
@@ -123,11 +138,10 @@
     if (i === 0) {
       const tau = 11 * A.lin(u, 0.04, 0.95), cam = M.zoom, F = A.proj(cam, W, H);
       m += base(cam) + route(M, F, { ghost: true });
-      const path = M.Q, pos = A.along(path, tau);
-      const done = path.map((_, t) => t).filter(t => t <= tau);
-      m += A.pl(done.map(t => F(path[t])).concat([F(pos.p)]), { c: C.navy, w: 2.2, op: 0.85 });
-      done.forEach(t => { if (isW(M, t)) m += A.cross(F(path[t]), 5.2, C.r, { w: 2.5 }); });
-      m += A.ship(F(pos.p), pos.h, 15, '#173f5f', { stroke: '#fff', sw: 1.2 });
+      const done = M.Q.map((_, t) => t).filter(t => t <= tau);
+      m += curve(M, 0, tau, F, { c: C.navy, w: 2.2, op: 0.85 });
+      done.forEach(t => { if (isW(M, t)) m += A.cross(F(M.Q[t]), 5.2, C.r, { w: 2.5 }); });
+      m += A.ship(F(cr(M, tau)), crHead(M, tau), 15, '#173f5f', { stroke: '#fff', sw: 1.2 });
       const j = Math.min(11, Math.floor(tau + 1e-6)), dev = isW(M, j);
       const dS = M.vS[j] - M.g.sog[j], dC = A.wrap180(M.vC[j] - M.g.cog[j]);
       m += A.hud([12, 12], [
@@ -166,8 +180,7 @@
       m += base(cam) + route(M, F, { ghost: true });
       // finished steps
       const doneT = M.steps.slice(0, j).map(s => s.t);
-      const ids = [M.win[0] - 1].concat(doneT);
-      m += A.pl(ids.map(t => F(M.Q[t])), { c: C.r, w: 2.4 });
+      if (doneT.length) m += curve(M, M.win[0] - 1, doneT[doneT.length - 1], F, { c: C.r, w: 2.4 });
       doneT.forEach(t => { m += A.cross(F(M.Q[t]), 5.2, C.r, { w: 2.5 }); });
       const s = M.steps[j], grow = A.ph(v, 0.05, 0.55);
       if (u > 0.14) {
@@ -175,9 +188,8 @@
           const len = 58, a0 = F(s.from), hv = A.headingVec(s.h), h0 = A.headingVec(s.h0);
           m += A.arrow(a0, [a0[0] + h0[0] * len, a0[1] - h0[1] * len], '#9aa1ad', { w: 1.6, dash: '4 4' });
           m += A.arrow(a0, [a0[0] + hv[0] * len, a0[1] - hv[1] * len], C.r, { w: 2.2 });
-          const q = A.vlerp(s.from, s.to, grow);
-          m += A.pl([F(s.from), F(q)], { c: C.r, w: 2.4 });
-          if (v > 0.55) m += A.cross(F(s.to), 5.2, C.r, { w: 2.5 }) + A.line(F(M.P[s.t]), F(s.to), { c: C.r, w: 1, dash: '3 4', op: 0.5 });
+          if (grow > 0) m += curve(M, s.t - 1, s.t - 1 + grow, F, { c: C.r, w: 2.4 });
+          if (v > 0.55) m += A.cross(F(s.to), 5.2, C.r, { w: 2.5 }) + A.line(F(M.P[s.t]), F(s.to), { c: C.r, w: 1, dash: '3 4', op: 0.35 });
           const dv = (s.v - s.v0) / A.KN, dh = A.wrap180(s.h - s.h0);
           m += A.hud([12, 12], [
             { t: `t = ${s.t}: injection, a${sb('t')} = ${A.fmt(M.a[s.t], 2)}`, bold: true },
@@ -187,14 +199,13 @@
           ], { w: 300 });
         } else {
           const tgt = M.P[M.target];
-          m += A.arrow(F(s.from), F(A.vlerp(s.from, tgt, 0.85)), '#c46b63', { w: 1.6, dash: '5 4' }) + A.ring(F(tgt), 9, C.g, { w: 2 });
-          const q = A.vlerp(s.from, s.to, grow);
-          m += A.pl([F(s.from), F(q)], { c: C.r, w: 2.4 });
+          m += A.ring(F(tgt), 9, C.g, { w: 2 });
+          if (grow > 0) m += curve(M, s.t - 1, s.t - 1 + grow, F, { c: C.r, w: 2.4 });
           if (v > 0.55) m += A.cross(F(s.to), 5.2, C.r, { w: 2.5 });
           m += A.hud([12, 12], [
             { t: `t = ${s.t}: recovery`, bold: true },
-            { t: `converge to the route at t = ${M.target}`, c: '#c46b63' },
-            { t: `share of the way back ${A.fmt(100 * s.f)}%`, c: '#5f6673' }
+            { t: `easing back to the route by t = ${M.target}`, c: '#c46b63' },
+            { t: `offset ${A.fmt(A.dist(M.P[s.t], s.to) / 1000, 1)} km, ${A.fmt(100 * s.f)}% of the way back`, c: '#5f6673' }
           ], { w: 250 });
         }
       }

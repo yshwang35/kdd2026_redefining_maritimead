@@ -96,24 +96,24 @@
 
   const steps = [
     { kicker: 'Situation', title: 'The reported position jumps, the motion does not',
-      html: '<p>A cargo ship sails its usual leg. At a few timestamps the <b>AIS position report</b> lands off the track, while the reported <b>speed (SOG) and course (COG)</b> stay as before. This is a sensor-induced position spike.</p><p class="note">Chase camera on a real OMTAD segment. Green: where the ship went. Red: what AIS reported.</p>', dur: 9.5 },
+      html: '<p>At a few timestamps the <b>AIS position</b> lands off the track, while <b>SOG and COG</b> stay as before: a sensor-induced spike.</p><p class="note">Real OMTAD segment. Green: where the ship went. Red: what AIS reported.</p>', dur: 9.5 },
     { kicker: 'Track noise', title: 'Measure how wiggly this track already is',
-      html: '<p>Every track has its own small zigzag. We measure it as the mean perpendicular Euclidean distance (PED) of each fix from the line joining its neighbours.</p>',
+      html: '<p>Every track zigzags a little. We measure it as the mean distance (PED) of each fix from the line joining its neighbours.</p>',
       eq: ['\\mu_{\\mathrm{PED}}=\\frac{1}{T-2}\\sum_{k=1}^{T-2}\\mathrm{PED}\\big(\\mathbf{p}_{k-1},\\mathbf{p}_{k},\\mathbf{p}_{k+1}\\big)'], dur: 7 },
     { kicker: 'LLM score', title: 'The LLM only says where',
-      html: '<p>The LLM reads the segment, its statistics and the A1 definition, and returns a plausibility score per timestamp. We keep the <b>top-K</b> timestamps (here <i>K/T</i> = 0.25).</p>',
+      html: '<p>The LLM scores each timestamp, and we keep the <b>top-K</b> (here <i>K/T</i> = 0.25).</p>',
       eq: ['\\mathbf{a}=f_{\\mathrm{LLM}}\\big(\\mathcal{R},\\mathbf{s},\\mathcal{P}\\big)\\in[0,1]^{T}'],
-      note: 'Scores shown are Qwen3-8B outputs for this segment. They never become coordinates or labels.', dur: 6.5 },
+      note: 'Qwen3-8B scores for this segment.', dur: 6.5 },
     { kicker: 'Equation', title: 'The equation says how far',
-      html: '<p>Each selected fix moves across the track until its PED clears a threshold. The threshold is <b>three times this track\u2019s own noise</b>, scaled up by the score.</p>',
+      html: '<p>Each selected fix moves across the track until its PED clears <b>three times the track\u2019s own noise</b>, scaled by the score.</p>',
       eq: ['\\begin{aligned}&\\mathrm{PED}\\big(\\mathbf{p}_{t-1},\\tilde{\\mathbf{p}}_{t},\\mathbf{p}_{t+1}\\big)\\\\ &\\qquad\\ge\\ \\theta_p\\,(1+a_t)\\,\\mu_{\\mathrm{PED}},\\quad \\theta_p=3\\end{aligned}'],
-      note: 'Only LAT and LON change. SOG and COG keep their reported values.', dur: 14 },
+      note: 'Only LAT and LON change.', dur: 14 },
     { kicker: 'Label', title: 'Label the moved timestamps',
       html: '<p>Labels come from the rule, not from a person or the LLM.</p>',
       eq: ['y_t=\\begin{cases}1 & t \\text{ injected}\\\\ 0 & \\text{otherwise}\\end{cases}'],
-      note: 'At map scale the spikes are hard to see. Most baselines reach only AUROC 54 on A1, just above chance.', dur: 6 },
+      note: 'At map scale the spikes are hard to see. The best AUROC on A1 is 54.6.', dur: 6 },
     { kicker: 'Any track', title: 'Same equation, any track',
-      html: '<p>Because the threshold is relative to each segment\u2019s own noise, one rule fits quiet and wiggly tracks alike. Nothing is tuned per track.</p><p class="note">Three more real OMTAD segments. The lens zooms on the highest-scored spike.</p>', dur: 15 }
+      html: '<p>The threshold is relative to each track\u2019s own noise, so one rule fits quiet and wiggly tracks alike.</p><p class="note">Three more OMTAD segments. The lens zooms on the top-scored spike.</p>', dur: 15 }
   ];
 
   const svg = document.getElementById('map'), strip = document.getElementById('strip');
