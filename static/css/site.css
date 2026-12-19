@@ -108,3 +108,6 @@ footer.footer { padding: 2rem 1.5rem 3rem; }
   .content table.tax-main .tname { white-space: normal; font-size: 1rem; }
   .content table.tax-main td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; margin-top: .25em; }
 }
+
+/* Keep a hyphenated phrase on one line where there is room. */
+@media (min-width: 769px) { .nobr { white-space: nowrap; } }
