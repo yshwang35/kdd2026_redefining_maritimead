@@ -1,6 +1,6 @@
 # Project page: Redefining Maritime Anomaly Detection via Equation-Grounded Synthetic Anomalies
 
-Project page for the KDD 2026 paper (Oral).
+Project page for the KDD 2026 paper (AI for Science Track, Oral): https://yshwang35.github.io/kdd2026_maritimad/
 
 - Paper: https://arxiv.org/abs/2606.29721
 - Code and data: https://github.com/snudial/open-maritime-anomaly-detection
