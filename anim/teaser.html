@@ -24,7 +24,7 @@
 (() => {
   'use strict';
   const A = AIS, svg = document.getElementById('svg'), btn = document.getElementById('play');
-  const BLUE = '#4a8fd0', GREEN = '#21a95b', YEL = '#f5bd16', RED = '#d7261e';
+  const BLUE = '#4a8fd0', GREEN = '#21a95b', YEL = '#f5bd16', RED = '#d7261e', GREY = '#3f4652';
   // Panel geometry (each panel is drawn in its own 470 x 330 frame).
   // Wide frames put the panels side by side, narrow frames (phones) stack them.
   const PW = 470, PH = 330;
@@ -36,9 +36,9 @@
     svg.setAttribute('viewBox', `0 0 ${L.vb[0]} ${L.vb[1]}`);
   }
   const TRACKS = {
-    blue: [[30, 262], [120, 205], [215, 140], [298, 86], [352, 42]],
-    green: [[115, 322], [190, 250], [258, 170], [312, 104], [388, 66]],
-    yellow: [[175, 318], [240, 292], [298, 276], [344, 280], [384, 300], [418, 328]]
+    blue: [[30, 232], [120, 182], [215, 126], [298, 78], [352, 40]],
+    green: [[115, 285], [190, 222], [258, 152], [312, 94], [388, 61]],
+    yellow: [[175, 281], [240, 258], [298, 244], [344, 248], [384, 265], [418, 290]]
   };
   const COLORS = { blue: BLUE, green: GREEN, yellow: YEL };
   // Arc-length parametrisation so each ship moves at constant speed.
@@ -64,7 +64,7 @@
   }
   function panel(k, s, flash) {
     const P = PANELS[k], mode = k === 0 ? 'rare' : 'eq';
-    let g = `<g transform="translate(${P.x},${P.y})"><rect width="${PW}" height="${PH}" rx="6" fill="#e6f4f8"/>`;
+    let g = `<g transform="translate(${P.x},${P.y})"><rect width="${PW}" height="${PH}" rx="6" fill="#e6f4f8"/><g clip-path="url(#pclip)">`;
     for (const name of ['yellow', 'green', 'blue']) {
       const f = POS[name];
       SNAP.filter(x => x < s - 0.015).forEach(x => {
@@ -79,18 +79,18 @@
       const on = A.ph(s, 0.72, 0.78);
       if (on > 0) {
         g += star(c, 16 + 4 * flash, on) + A.ring(c, 34, RED, { w: 1.5, dash: '4 3', op: on });
-        g += A.text([c[0] + 40, c[1] + 10], 'close approach', { size: 15, c: RED, bold: true, halo: true, op: on });
-        g += A.text([c[0] + 40, c[1] + 28], 'DCPA < 0.3 NM', { size: 13, c: RED, halo: true, op: on });
+        g += A.text([c[0] + 30, c[1] + 50], 'close approach', { size: 20, c: RED, bold: true, halo: true, op: on });
+        g += A.text([c[0] + 30, c[1] + 70], 'DCPA < 0.3 NM', { size: 17, c: RED, halo: true, op: on });
       }
       const ys = A.ph(s, 0.9, 1);
-      if (ys > 0) g += A.text([362, 250], 'smooth turn,', { size: 13, c: '#5f6673', halo: true, op: ys, anchor: 'middle' }) + A.text([362, 266], 'not flagged', { size: 13, c: '#5f6673', halo: true, op: ys, anchor: 'middle' });
+      if (ys > 0) g += A.text([366, 206], 'smooth turn,', { size: 18, c: GREY, bold: true, halo: true, op: ys, anchor: 'middle' }) + A.text([366, 226], 'not flagged', { size: 17, c: GREY, halo: true, op: ys, anchor: 'middle' });
     } else {
       const on = A.ph(s, 0.62, 0.7);
-      if (on > 0) g += A.text([362, 254], 'rare turn', { size: 15, c: RED, bold: true, halo: true, op: on, anchor: 'middle' });
+      if (on > 0) g += A.text([366, 222], 'rare turn', { size: 20, c: RED, bold: true, halo: true, op: on, anchor: 'middle' });
       const ns = A.ph(s, 0.76, 0.84);
-      if (ns > 0) { const c = [(POS.blue(0.75).p[0] + POS.green(0.75).p[0]) / 2, (POS.blue(0.75).p[1] + POS.green(0.75).p[1]) / 2]; g += A.ring(c, 34, '#9aa1ad', { w: 1.4, dash: '4 3', op: ns }) + A.text([c[0] + 40, c[1] + 6], 'near miss:', { size: 13, c: '#5f6673', halo: true, op: ns }) + A.text([c[0] + 40, c[1] + 22], 'not rare, not flagged', { size: 13, c: '#5f6673', halo: true, op: ns }); }
+      if (ns > 0) { const c = [(POS.blue(0.75).p[0] + POS.green(0.75).p[0]) / 2, (POS.blue(0.75).p[1] + POS.green(0.75).p[1]) / 2]; g += A.ring(c, 34, '#7a828e', { w: 1.6, dash: '4 3', op: ns }) + A.text([c[0] + 30, c[1] + 50], 'near miss:', { size: 18, c: GREY, bold: true, halo: true, op: ns }) + A.text([c[0] + 30, c[1] + 69], 'not rare,', { size: 17, c: GREY, halo: true, op: ns }) + A.text([c[0] + 30, c[1] + 87], 'not flagged', { size: 17, c: GREY, halo: true, op: ns }); }
     }
-    g += `<g transform="translate(24,26)">${hull([0, 0], 90, 'none', true)}<text x="22" y="5" font-size="15" fill="#1f2430">: Anomaly</text></g>`;
+    g += `</g><g transform="translate(24,26)">${hull([0, 0], 90, 'none', true)}<text x="22" y="6" font-size="17" fill="#1f2430">: Anomaly</text></g>`;
     return g + '</g>';
   }
   function bubble(k, op) {
@@ -103,7 +103,7 @@
   const SAIL = 8.5, HOLD = 4, TOTAL = SAIL + HOLD + 0.8;
   function draw(t) {
     const s = A.clamp(t / SAIL), fade = 1 - A.ph(t, SAIL + HOLD, TOTAL), flash = 0.5 + 0.5 * Math.sin(t * 7);
-    let o = `<rect width="${L.vb[0]}" height="${L.vb[1]}" fill="#fff"/>`;
+    let o = `<defs><clipPath id="pclip"><rect width="${PW}" height="${PH}" rx="6"/></clipPath></defs><rect width="${L.vb[0]}" height="${L.vb[1]}" fill="#fff"/>`;
     const ty = PANELS.map(P => P.y - 32);
     o += A.text([PANELS[0].x + PW / 2, ty[0]], '(a) Previous anomalies', { size: 25, anchor: 'middle' }) + A.text([PANELS[0].x + PW / 2, ty[0] + 22], 'labels follow statistical rarity', { size: 15, anchor: 'middle', c: '#5f6673' });
     o += A.text([PANELS[1].x + PW / 2, ty[1]], '(b) Equation-grounded anomalies', { size: 25, anchor: 'middle' }) + A.text([PANELS[1].x + PW / 2, ty[1] + 22], 'labels follow domain equations', { size: 15, anchor: 'middle', c: '#5f6673' });
