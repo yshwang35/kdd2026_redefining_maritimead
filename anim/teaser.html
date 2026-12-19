@@ -93,11 +93,13 @@
     g += `</g><g transform="translate(24,26)">${hull([0, 0], 90, 'none', true)}<text x="22" y="6" font-size="17" fill="#1f2430">: Anomaly</text></g>`;
     return g + '</g>';
   }
-  function bubble(k, op) {
+  // The two questions stay on screen the whole time. When the voyage ends, the border lights up in the icon colour.
+  function bubble(k, hi) {
     const P = PANELS[k], y = L.bubbleY[k], txt = k === 0 ? ['Is it really an anomaly just', 'because it moves differently?'] : ['What matters is identifying', 'domain-defined anomaly types!'];
     const icon = k === 0 ? `<circle cx="34" cy="38" r="18" fill="#f2a33a"/><text x="34" y="45" font-size="22" text-anchor="middle" fill="#fff" font-weight="bold">?</text>`
                           : `<circle cx="34" cy="38" r="18" fill="#2f9a48"/><text x="34" y="45" font-size="22" text-anchor="middle" fill="#fff" font-weight="bold">!</text>`;
-    return `<g transform="translate(${P.x},${y + (1 - op) * 12})" opacity="${op.toFixed(3)}"><rect width="${PW}" height="76" rx="12" fill="#fff" stroke="#1f2430" stroke-width="1.6"/>${icon}
+    const acc = k === 0 ? '#f2a33a' : '#2f9a48';
+    return `<g transform="translate(${P.x},${y})"><rect width="${PW}" height="76" rx="12" fill="#fff" stroke="#1f2430" stroke-width="1.6"/><rect width="${PW}" height="76" rx="12" fill="none" stroke="${acc}" stroke-width="3.2" opacity="${hi.toFixed(3)}"/>${icon}
       <text x="66" y="33" font-size="19" font-family="'Courier New', monospace" fill="#1f2430">${txt[0]}</text><text x="66" y="58" font-size="19" font-family="'Courier New', monospace" fill="#1f2430">${txt[1]}</text></g>`;
   }
   const SAIL = 8.5, HOLD = 4, TOTAL = SAIL + HOLD + 0.8;
@@ -109,8 +111,8 @@
     o += A.text([PANELS[1].x + PW / 2, ty[1]], '(b) Equation-grounded anomalies', { size: 25, anchor: 'middle' }) + A.text([PANELS[1].x + PW / 2, ty[1] + 22], 'labels follow domain equations', { size: 15, anchor: 'middle', c: '#5f6673' });
     o += `<g opacity="${fade.toFixed(3)}">` + panel(0, s, flash) + panel(1, s, flash) + '</g>';
     o += `<g transform="translate(0,0)" opacity="${fade.toFixed(3)}">${PANELS.map((P, k) => `<rect x="${P.x}" y="${P.y}" width="${PW}" height="${PH}" rx="6" fill="none" stroke="#d5e4ea"/>`).join('')}</g>`;
-    const bo = A.ph(t, SAIL - 0.4, SAIL + 0.6) * fade;
-    o += bubble(0, bo) + bubble(1, bo);
+    const hi = A.ph(t, SAIL - 0.4, SAIL + 0.6) * fade;
+    o += bubble(0, hi) + bubble(1, hi);
     svg.innerHTML = o;
   }
   const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
