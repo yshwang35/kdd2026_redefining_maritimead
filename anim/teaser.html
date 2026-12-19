@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rarity-based versus equation-grounded anomaly labels</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .fig.teaser { aspect-ratio: 1000 / 560; }
+  .fig.teaser svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .fig.teaser .controls { justify-content: flex-end; right: 1.4cqw; left: auto; bottom: 1.2cqw; }
+  @container (max-width: 620px) { .fig.teaser { aspect-ratio: 500 / 1040; } .fig.teaser .controls { bottom: 2cqw; right: 2.4cqw; } .fig.teaser .controls button { width: 8cqw; height: 8cqw; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<main class="fig teaser" role="group" aria-label="Animated teaser. The same three vessels are labeled two ways. With rarity-based labels, the vessel that makes an unusual but safe turn is flagged and the two vessels that nearly collide are not. With equation-grounded labels, the near miss between the two vessels is flagged and the safe turn is not.">
+  <svg id="svg" viewBox="0 0 1000 560"></svg>
+  <nav class="controls" aria-label="Animation controls"><button id="play" type="button" aria-label="Pause"></button></nav>
+</main>
+</div>
+<script src="common.js"></script>
+<script>
+(() => {
+  'use strict';
+  const A = AIS, svg = document.getElementById('svg'), btn = document.getElementById('play');
+  const BLUE = '#4a8fd0', GREEN = '#21a95b', YEL = '#f5bd16', RED = '#d7261e';
+  // Panel geometry (each panel is drawn in its own 470 x 330 frame).
+  // Wide frames put the panels side by side, narrow frames (phones) stack them.
+  const PW = 470, PH = 330;
+  const WIDE = { vb: [1000, 560], panels: [{ x: 18, y: 66 }, { x: 512, y: 66 }], bubbleY: [410, 410] };
+  const NARROW = { vb: [500, 1040], panels: [{ x: 15, y: 66 }, { x: 15, y: 566 }], bubbleY: [406, 906] };
+  let L = WIDE, PANELS = L.panels;
+  function layout() {
+    L = document.querySelector('.fig').offsetWidth < 620 ? NARROW : WIDE; PANELS = L.panels;
+    svg.setAttribute('viewBox', `0 0 ${L.vb[0]} ${L.vb[1]}`);
+  }
+  const TRACKS = {
+    blue: [[30, 262], [120, 205], [215, 140], [298, 86], [352, 42]],
+    green: [[115, 322], [190, 250], [258, 170], [312, 104], [388, 66]],
+    yellow: [[175, 318], [240, 292], [298, 276], [344, 280], [384, 300], [418, 328]]
+  };
+  const COLORS = { blue: BLUE, green: GREEN, yellow: YEL };
+  // Arc-length parametrisation so each ship moves at constant speed.
+  function prepTrack(P) {
+    const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    return s => {
+      const d = A.clamp(s) * L[L.length - 1]; let i = 1; while (i < L.length - 1 && L[i] < d) i++;
+      const f = (d - L[i - 1]) / (L[i] - L[i - 1] || 1), a = P[i - 1], b = P[i];
+      return { p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], h: Math.atan2(b[0] - a[0], -(b[1] - a[1])) * 180 / Math.PI };
+    };
+  }
+  const POS = Object.fromEntries(Object.entries(TRACKS).map(([k, P]) => [k, prepTrack(P)]));
+  const SNAP = Array.from({ length: 11 }, (_, j) => j / 10);           // footprints every 10% of the voyage
+  const rare = (k, s) => k === 'yellow' && s >= 0.55 && s <= 0.95;      // what a rarity rule flags: the unusual turn
+  const near = (k, s) => (k === 'blue' || k === 'green') && s >= 0.7 && s <= 0.8;   // what the A3 equation flags
+
+  function hull(p, h, fill, flagged, op = 1) {
+    return `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) rotate(${h.toFixed(1)}) scale(15)" opacity="${op}"><path d="M0,-1.05 C0.45,-0.6 0.48,0.05 0.42,0.95 L-0.42,0.95 C-0.48,0.05 -0.45,-0.6 0,-1.05 Z" fill="${fill}" stroke="${flagged ? RED : 'none'}" stroke-width="${flagged ? 0.16 : 0}"/></g>`;
+  }
+  function star(c, r, op) {
+    let d = ''; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? r * 0.45 : r; d += (i ? 'L' : 'M') + (c[0] + rr * Math.sin(a)).toFixed(1) + ',' + (c[1] - rr * Math.cos(a)).toFixed(1); }
+    return `<path d="${d}Z" fill="${RED}" opacity="${op.toFixed(2)}"/>`;
+  }
+  function panel(k, s, flash) {
+    const P = PANELS[k], mode = k === 0 ? 'rare' : 'eq';
+    let g = `<g transform="translate(${P.x},${P.y})"><rect width="${PW}" height="${PH}" rx="6" fill="#e6f4f8"/>`;
+    for (const name of ['yellow', 'green', 'blue']) {
+      const f = POS[name];
+      SNAP.filter(x => x < s - 0.015).forEach(x => {
+        const q = f(x), fl = mode === 'rare' ? rare(name, x) : near(name, x);
+        g += hull(q.p, q.h, COLORS[name], fl && s > x + 0.03, 0.92);
+      });
+      const q = f(s), fl = mode === 'rare' ? rare(name, s) : near(name, s);
+      if (s < 1) g += hull(q.p, q.h, COLORS[name], fl, 1);
+    }
+    if (mode === 'eq') {
+      const sc = 0.75, b = POS.blue(sc).p, gr = POS.green(sc).p, c = [(b[0] + gr[0]) / 2, (b[1] + gr[1]) / 2];
+      const on = A.ph(s, 0.72, 0.78);
+      if (on > 0) {
+        g += star(c, 16 + 4 * flash, on) + A.ring(c, 34, RED, { w: 1.5, dash: '4 3', op: on });
+        g += A.text([c[0] + 40, c[1] + 10], 'close approach', { size: 15, c: RED, bold: true, halo: true, op: on });
+        g += A.text([c[0] + 40, c[1] + 28], 'DCPA < 0.3 NM', { size: 13, c: RED, halo: true, op: on });
+      }
+      const ys = A.ph(s, 0.9, 1);
+      if (ys > 0) g += A.text([362, 250], 'smooth turn,', { size: 13, c: '#5f6673', halo: true, op: ys, anchor: 'middle' }) + A.text([362, 266], 'not flagged', { size: 13, c: '#5f6673', halo: true, op: ys, anchor: 'middle' });
+    } else {
+      const on = A.ph(s, 0.62, 0.7);
+      if (on > 0) g += A.text([362, 254], 'rare turn', { size: 15, c: RED, bold: true, halo: true, op: on, anchor: 'middle' });
+      const ns = A.ph(s, 0.76, 0.84);
+      if (ns > 0) { const c = [(POS.blue(0.75).p[0] + POS.green(0.75).p[0]) / 2, (POS.blue(0.75).p[1] + POS.green(0.75).p[1]) / 2]; g += A.ring(c, 34, '#9aa1ad', { w: 1.4, dash: '4 3', op: ns }) + A.text([c[0] + 40, c[1] + 6], 'near miss:', { size: 13, c: '#5f6673', halo: true, op: ns }) + A.text([c[0] + 40, c[1] + 22], 'not rare, not flagged', { size: 13, c: '#5f6673', halo: true, op: ns }); }
+    }
+    g += `<g transform="translate(24,26)">${hull([0, 0], 90, 'none', true)}<text x="22" y="5" font-size="15" fill="#1f2430">: Anomaly</text></g>`;
+    return g + '</g>';
+  }
+  function bubble(k, op) {
+    const P = PANELS[k], y = L.bubbleY[k], txt = k === 0 ? ['Is it really an anomaly just', 'because it moves differently?'] : ['What matters is identifying', 'domain-defined anomaly types!'];
+    const icon = k === 0 ? `<circle cx="34" cy="38" r="18" fill="#f2a33a"/><text x="34" y="45" font-size="22" text-anchor="middle" fill="#fff" font-weight="bold">?</text>`
+                          : `<circle cx="34" cy="38" r="18" fill="#2f9a48"/><text x="34" y="45" font-size="22" text-anchor="middle" fill="#fff" font-weight="bold">!</text>`;
+    return `<g transform="translate(${P.x},${y + (1 - op) * 12})" opacity="${op.toFixed(3)}"><rect width="${PW}" height="76" rx="12" fill="#fff" stroke="#1f2430" stroke-width="1.6"/>${icon}
+      <text x="66" y="33" font-size="19" font-family="'Courier New', monospace" fill="#1f2430">${txt[0]}</text><text x="66" y="58" font-size="19" font-family="'Courier New', monospace" fill="#1f2430">${txt[1]}</text></g>`;
+  }
+  const SAIL = 8.5, HOLD = 4, TOTAL = SAIL + HOLD + 0.8;
+  function draw(t) {
+    const s = A.clamp(t / SAIL), fade = 1 - A.ph(t, SAIL + HOLD, TOTAL), flash = 0.5 + 0.5 * Math.sin(t * 7);
+    let o = `<rect width="${L.vb[0]}" height="${L.vb[1]}" fill="#fff"/>`;
+    const ty = PANELS.map(P => P.y - 32);
+    o += A.text([PANELS[0].x + PW / 2, ty[0]], '(a) Previous anomalies', { size: 25, anchor: 'middle' }) + A.text([PANELS[0].x + PW / 2, ty[0] + 22], 'labels follow statistical rarity', { size: 15, anchor: 'middle', c: '#5f6673' });
+    o += A.text([PANELS[1].x + PW / 2, ty[1]], '(b) Equation-grounded anomalies', { size: 25, anchor: 'middle' }) + A.text([PANELS[1].x + PW / 2, ty[1] + 22], 'labels follow domain equations', { size: 15, anchor: 'middle', c: '#5f6673' });
+    o += `<g opacity="${fade.toFixed(3)}">` + panel(0, s, flash) + panel(1, s, flash) + '</g>';
+    o += `<g transform="translate(0,0)" opacity="${fade.toFixed(3)}">${PANELS.map((P, k) => `<rect x="${P.x}" y="${P.y}" width="${PW}" height="${PH}" rx="6" fill="none" stroke="#d5e4ea"/>`).join('')}</g>`;
+    const bo = A.ph(t, SAIL - 0.4, SAIL + 0.6) * fade;
+    o += bubble(0, bo) + bubble(1, bo);
+    svg.innerHTML = o;
+  }
+  const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+  let t = 0, playing = false, user = false, last = null, dirty = true;
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const set = p => { playing = p; btn.innerHTML = p ? PAUSE : PLAY; btn.setAttribute('aria-label', p ? 'Pause' : 'Play'); };
+  btn.onclick = () => { user = playing; set(!playing); };
+  if (reduce) t = SAIL + 1;
+  set(false);
+  new IntersectionObserver(es => es.forEach(e => { if (!reduce && !user) set(e.isIntersecting && e.intersectionRatio > 0.3); }), { threshold: [0, 0.3] }).observe(document.querySelector('.fig'));
+  function frame(now) {
+    if (playing) { if (last != null) { t += Math.min(0.1, (now - last) / 1000); if (t >= TOTAL) t -= TOTAL; } last = now; dirty = true; } else last = null;
+    if (dirty) { draw(t); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+  window.__seek = x => { t = x; draw(t); };
+  layout();
+  window.addEventListener('resize', () => { const old = L; layout(); if (L !== old) dirty = true; });
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

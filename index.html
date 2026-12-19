@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Redefining Maritime Anomaly Detection via Equation-Grounded Synthetic Anomalies (KDD 2026, Oral). An equation-grounded taxonomy of single-vessel and inter-vessel AIS anomalies, an LLM-guided score-synthesize-label pipeline, and a benchmark with exact timestamp-level labels.">
+  <meta name="keywords" content="maritime anomaly detection, AIS, synthetic anomaly generation, benchmark, large language models, KDD 2026">
+  <meta property="og:title" content="Redefining Maritime Anomaly Detection via Equation-Grounded Synthetic Anomalies">
+  <meta property="og:description" content="KDD 2026 (Oral). Three maritime anomalies written as equations: unexpected AIS activity, route deviation and close approach.">
+  <meta property="og:type" content="website">
+  <title>Redefining Maritime Anomaly Detection via Equation-Grounded Synthetic Anomalies</title>
+  <link rel="icon" type="image/svg+xml" href="static/images/favicon.svg">
+
+  <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="static/css/site.css?v=2">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="static/js/site.js?v=2"></script>
+</head>
+<body>
+
+<section class="hero">
+  <div class="hero-body">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered">
+        <div class="column has-text-centered">
+          <h1 class="title is-2 publication-title">Redefining Maritime Anomaly Detection via Equation-Grounded Synthetic Anomalies</h1>
+          <div class="is-size-5 publication-authors">
+            <span class="author-block"><a href="https://yshwang35.github.io">Youngseok Hwang</a><sup>1,*</sup>,</span>
+            <span class="author-block"><a href="https://oy6uns.github.io">Sungho Bae</a><sup>1,*</sup>,</span>
+            <span class="author-block"><a href="https://www.dohun.me/">Dohun Lee</a><sup>1</sup>,</span>
+            <span class="author-block">Jaeeun Seo<sup>1</sup>,</span>
+            <span class="author-block"><a href="https://jeehongkim0407.github.io/">Jeehong Kim</a><sup>1</sup>,</span>
+            <span class="author-block">Wonhee Lee<sup>2</sup>,</span>
+            <span class="author-block"><a href="https://hyunwoopark.com/">Hyunwoo Park</a><sup>1,&dagger;</sup></span>
+          </div>
+          <div class="is-size-5 publication-authors">
+            <span class="author-block"><sup>1</sup>Seoul National University</span>&nbsp;&nbsp;
+            <span class="author-block"><sup>2</sup>Korea Research Institute of Ships and Ocean Engineering (KRISO)</span>
+          </div>
+          <div class="is-size-6 publication-authors" style="color:#6b7280">
+            <span><sup>*</sup>Equal contribution</span>&nbsp;&nbsp;<span><sup>&dagger;</sup>Corresponding author</span>
+          </div>
+          <div class="is-size-5 mt-3 publication-venue">KDD 2026 &middot; Oral Presentation &middot; Jeju, Korea</div>
+
+          <div class="publication-links mt-3">
+            <span class="link-block"><a href="https://dl.acm.org/doi/10.1145/3770855.3818984" class="external-link button is-normal is-rounded is-dark">
+              <span class="icon"><i class="fas fa-file-pdf"></i></span><span>Paper</span></a></span>
+            <span class="link-block"><a href="https://arxiv.org/abs/2606.29721" class="external-link button is-normal is-rounded is-dark">
+              <span class="icon"><i class="ai ai-arxiv"></i></span><span>arXiv</span></a></span>
+            <span class="link-block"><a href="https://github.com/snudial/open-maritime-anomaly-detection" class="external-link button is-normal is-rounded is-dark">
+              <span class="icon"><i class="fab fa-github"></i></span><span>Code</span></a></span>
+            <span class="link-block"><a href="#BibTeX" class="button is-normal is-rounded is-dark">
+              <span class="icon"><i class="fas fa-quote-right"></i></span><span>BibTeX</span></a></span>
+          </div>
+
+          <div class="tldr"><b>TL;DR:</b> Public AIS data has no anomaly labels, and a rare move is not the same as a dangerous one. We write three maritime anomalies as equations, covering single vessels and pairs of vessels. An LLM only chooses where and how strongly to apply them. The result is a benchmark with exact timestamp-level labels.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="container is-max-desktop">
+    <figure class="fig" style="margin-top:0">
+      <div class="anim-box anim-teaser">
+        <iframe src="anim/teaser.html" title="Animated teaser: rarity-based versus equation-grounded anomaly labels on the same traffic"></iframe>
+      </div>
+      <figcaption>Is a vessel anomalous just because it moves differently? On the same traffic, rarity-based labels flag a safe but unusual turn and miss a near miss. Equation-grounded labels flag what maritime definitions call abnormal.</figcaption>
+      <noscript><img src="static/images/motivation.png" alt="Previous anomalies versus equation-grounded anomalies"></noscript>
+    </figure>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Abstract</h2>
+        <div class="content has-text-justified">
+          <p>Maritime anomaly detection is essential for ensuring maritime safety, security, and efficient traffic management at sea, with Automatic Identification System (AIS) data serving as a primary data source. Despite its importance, most publicly available AIS datasets lack predefined anomaly labels, forcing prior studies to rely on either distribution-based rarity or domain rule/expert-assisted labeling. These approaches, however, face fundamental limitations: <b>statistical rarity often fails to reflect practically critical events</b>, while expert-based labeling is costly, subjective, and difficult to scale. Moreover, both paradigms tend to overlook <b>interaction-driven hazards such as near-miss approaches</b> between vessels.</p>
+          <p>To address these challenges, we propose an <b>equation-grounded anomaly taxonomy</b> that is implementable under a limited AIS observation schema and extensible to other AIS datasets. Specifically, the taxonomy defines three anomaly types: unexpected AIS activity (A1), route deviation (A2), and close approach (A3), covering both single-vessel and inter-vessel anomalies. Building on this taxonomy, we introduce a unified <b><i>score&ndash;synthesize&ndash;label</i> pipeline</b> that produces LLM-guided plausibility scores, uses them to synthesize anomalies, and assigns timestamp-level labels. To rigorously assess detection performance, we further design benchmark evaluation settings that account for variations in temporal-window length and anomaly-type composition, and evaluate a broad range of time-series models and anomaly detection models. Together, these contributions provide a systematic basis for evaluating maritime anomaly detection methods across different anomaly types.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Problem -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">Is a Rare Move an Anomaly?</h2>
+      <p>Maritime anomaly detection supports safety, security and traffic management at sea. AIS is its main data source. Yet most public AIS datasets come <b>without anomaly labels</b>, so every study first has to decide what an anomaly is.</p>
+      <p>Prior work makes that decision in one of two ways. <b>Distribution-based labels</b> call a timestamp anomalous when it is statistically rare. <b>Rule- or expert-based labels</b> encode operating procedures by hand. Both have a cost. Most public tracks are routine, completed voyages, so a rare move is often a safe one, and a dangerous event can look ordinary on each track alone. Expert labels are costly, subjective and hard to scale.</p>
+      <p>Both paradigms also look at <b>one vessel at a time</b>. They tend to overlook interaction-driven hazards, such as two vessels passing a few hundred metres apart.</p>
+      <p class="lead-q"><b>Can we define maritime anomalies so that any AIS dataset can be labeled exactly, for single vessels and for pairs of vessels alike?</b></p>
+    </div>
+  </div>
+</section>
+
+<!-- Taxonomy -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">An Equation-Grounded Taxonomy</h2>
+      <p>We model each vessel trajectory as a multivariate time series of AIS states and cut it into non-overlapping segments \(\mathcal{R}^{(i)}=\{x^{(i)}_t\}_{t=0}^{T-1}\) with \(T\in\{12,24\}\) hourly steps. Each state \(x^{(i)}_t=(\mathbf{p}^{(i)}_t,\mathbf{v}^{(i)}_t)\) holds the position \(\mathbf{p}=(\mathrm{LAT},\mathrm{LON})\) and the kinematics \(\mathbf{v}=(\mathrm{COG},\mathrm{SOG})\). The three anomaly types below are written on these four fields only. For each type, an equation states the abnormal behaviour, the synthesized data satisfy it, and the timestamp labels follow from it.</p>
+      <div class="table-wrap">
+        <table class="tax tax-main">
+          <thead><tr><th>Scope</th><th>Type</th><th>What happens at sea</th><th>What the equation fixes</th><th>Labeled timestamps</th></tr></thead>
+          <tbody>
+            <tr><td class="scope single" rowspan="2">Single-vessel</td><td class="tname">A1 &middot; Unexpected AIS activity</td><td data-label="At sea">The reported position spikes across the track. SOG and COG do not change. A sensor-induced anomaly.</td><td data-label="Equation">Perpendicular distance of the spike versus the segment&rsquo;s own mean, \(\mathrm{PED}\ge\theta_p(1+a_t)\mu_{\mathrm{PED}}\)</td><td data-label="Labels">The injected points</td></tr>
+            <tr><td class="tname">A2 &middot; Route deviation</td><td data-label="At sea">An abrupt maneuver. Speed and course change over consecutive hours, then the ship returns.</td><td data-label="Equation">SOG and COG pushed by \(\theta(1+a_t)\) times their usual change, position integrated from them</td><td data-label="Labels">The whole window</td></tr>
+            <tr><td class="scope inter">Inter-vessel</td><td class="tname">A3 &middot; Close approach</td><td data-label="At sea">A near miss. Two vessels pass within a few hundred metres.</td><td data-label="Equation">A virtual vessel whose closest separation lies in the DANGEROUS DCPA band, \(\widetilde{D}\in[0.1,0.3]\) NM</td><td data-label="Labels">\(k-1,k,k+1\) on both vessels (\(2T\) rows)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <b>Why the equations carry over to other AIS data</b>
+        <ol>
+          <li>They use only LAT, LON, SOG and COG, which every AIS message carries.</li>
+          <li>Magnitudes are relative to each segment&rsquo;s own statistics (\(\mu_{\mathrm{PED}}\), \(\mu_{\Delta\mathrm{SOG}}\), \(\mu_{\Delta\mathrm{COG}}\)). There is no dataset-wide threshold to tune.</li>
+          <li>The A3 separation comes from published DCPA thresholds (IMO and COLREGs references), not from the dataset.</li>
+          <li>Labels are produced by the same rule that produced the anomaly, so they are exact by construction.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Method -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">Score, Synthesize, Label</h2>
+      <p>A unified pipeline turns unlabeled AIS segments into labeled anomalies. An LLM-based scorer proposes where an anomaly is plausible, an equation-grounded synthesizer creates it, and the labels follow from the same equations. Single-vessel anomalies keep \(T\) rows. The inter-vessel anomaly forms a paired sample with \(2T\) rows.</p>
+      <figure class="fig">
+        <img src="static/images/framework.png" alt="Overview of the score-synthesize-label framework" loading="lazy">
+        <figcaption>Overview of the framework. The LLM scorer produces per-timestamp plausibility scores that guide the placement and magnitude of synthesized anomalies. The equation-grounded synthesizer generates anomalous values and labels for A1, A2 and A3.</figcaption>
+      </figure>
+
+      <h3 class="title is-4">Score: the LLM as a constrained scorer</h3>
+      <p>The LLM reads the segment \(\mathcal{R}^{(i)}\), its kinematic summary statistics \(\mathbf{s}^{(i)}\), and a prompt \(\mathcal{P}\) with the dataset description and the anomaly definitions. It returns one plausibility score per timestamp:</p>
+      \[\mathbf{a}^{(i)}=f_{\mathrm{LLM}}\big(\mathcal{R}^{(i)},\mathbf{s}^{(i)},\mathcal{P}\big)\in[0,1]^{T}.\]
+      <p>LLM outputs are not calibrated, so the scores are min-max normalized within each segment. They are used for exactly two things: choosing the timestamps to synthesize at, and scaling the severity. <b>The LLM never writes coordinates or labels.</b> There is no ground truth for where a counterfactual anomaly should go, and the scorer supplies that judgement from the context of each trajectory. We use Qwen3-8B.</p>
+
+      <h3 class="title is-4">Single-vessel anomalies</h3>
+      <p>A1 and A2 perturb the observed segment itself. The number of synthesized timestamps is fixed by a ratio \(K/T\in\{0.25,0.5,0.75\}\), and the scores decide which timestamps and how strongly.</p>
+
+      <h4 class="title is-5">A1 &middot; Unexpected AIS activity</h4>
+      <p>The reported coordinates jump across the track while the kinematic vector stays as reported. To know what &ldquo;a jump&rdquo; means for this track, we measure its own zigzag as the mean perpendicular Euclidean distance (PED) over all triplets:</p>
+      \[\mu^{(i)}_{\mathrm{PED}}=\frac{1}{T-2}\sum_{k=1}^{T-2}\mathrm{PED}\big(\mathbf{p}^{(i)}_{k-1},\mathbf{p}^{(i)}_{k},\mathbf{p}^{(i)}_{k+1}\big).\]
+      <p>Each of the top-\(K\) timestamps is displaced perpendicular to the path until it clears three times that noise level, scaled up by its score:</p>
+      \[\mathrm{PED}\big(\mathbf{p}^{(i)}_{t-1},\tilde{\mathbf{p}}^{(i)}_{t},\mathbf{p}^{(i)}_{t+1}\big)\ \ge\ \theta_p\,(1+a^{(i)}_t)\,\mu^{(i)}_{\mathrm{PED}},\qquad \theta_p=3.\]
+      <figure class="fig">
+        <div class="anim-box anim-step"><iframe src="anim/a1.html" loading="lazy" title="Animated figure: A1 unexpected AIS activity, step by step"></iframe></div>
+        <figcaption>A1 step by step on a real OMTAD cargo segment (\(T=12\), hourly). The scores are Qwen3-8B outputs for this segment. The dots jump to a step, and the last step applies the same rule to three more segments.</figcaption>
+      </figure>
+
+      <h4 class="title is-5">A2 &middot; Route deviation</h4>
+      <p>A route deviation is an abrupt maneuver that unfolds over consecutive timestamps, so it is synthesized over a window. With the baseline variations \(\mu^{(i)}_{\Delta\mathrm{SOG}}=\frac{1}{T-1}\sum_k|\Delta\mathrm{SOG}^{(i)}_k|\) and \(\mu^{(i)}_{\Delta\mathrm{COG}}=\frac{1}{T-1}\sum_k|\Delta\mathrm{COG}^{(i)}_k|\), and starting from the last normal state, speed and heading are perturbed and the position is accumulated recursively:</p>
+      \[\begin{aligned}
+        \widetilde{\mathrm{SOG}}^{(i)}_t&=\mathrm{SOG}^{(i)}_t+\theta_v(1+a^{(i)}_t)\,\mu^{(i)}_{\Delta\mathrm{SOG}},\\
+        \widetilde{\mathrm{COG}}^{(i)}_t&=\mathrm{COG}^{(i)}_t+\theta_h(1+a^{(i)}_t)\,\mu^{(i)}_{\Delta\mathrm{COG}},\\
+        \tilde{\mathbf{p}}^{(i)}_{t+1}&=\tilde{\mathbf{p}}^{(i)}_t+\widetilde{\mathrm{SOG}}^{(i)}_t\,\Delta t\,\big[\cos\widetilde{\mathrm{COG}}^{(i)}_t,\ \sin\widetilde{\mathrm{COG}}^{(i)}_t\big]^{\top},
+      \end{aligned}\]
+      <p>with \(\theta_v=\theta_h=2\). The window has an injection phase (the first 2/3), where the deviation accumulates, and a recovery phase (the last 1/3), where the track converges smoothly back to the route. The recursion keeps position, speed and course consistent with each other.</p>
+      <figure class="fig">
+        <div class="anim-box anim-step"><iframe src="anim/a2.html" loading="lazy" title="Animated figure: A2 route deviation, step by step"></iframe></div>
+        <figcaption>A2 step by step on a real OMTAD cargo segment. The scores are Qwen3-8B outputs for this segment. Dashed green is the usual route, red is the synthesized deviation.</figcaption>
+      </figure>
+      <p><b>Labeling rule.</b> For A1 and A2, \(y^{(i)}_t=1\) at the timestamps where the anomaly is injected and \(y^{(i)}_t=0\) elsewhere.</p>
+
+      <h3 class="title is-4">Inter-vessel anomaly: close approach</h3>
+      <p>A near miss is a pairwise event, and public AIS data has no labeled near-miss pairs. A3 therefore <b>keeps the observed own ship unchanged</b> and constructs a virtual target vessel \(\mathcal{V}^{(i)}\) around it. The anchor is the top-scored timestamp \(k=\arg\max_j a_j\), and the own-ship track is expressed in a local east-north-up (ENU) frame centred there. The virtual vessel is a lateral offset of the own-ship track:</p>
+      \[\mathbf{p}^{(v)}_{t}=\mathbf{p}^{(o)}_{t}+d_t\,\mathbf{n}_{t},\qquad t=0,\dots,T-1.\]
+      <p>The virtual velocity \(\mathbf{v}^{(v)}\) comes from predefined speed statistics, and the reference direction \(\mathbf{n}_k\) is perpendicular to the relative velocity \(\mathbf{u}=\mathbf{v}^{(v)}-\mathbf{v}^{(o)}\). The separation at the anchor is a surrogate for DCPA, sampled from the <b>DANGEROUS</b> band \(\widetilde{D}\in[0.1,0.3]\) NM of the risk table below. The distance \(d_t\) follows a CPA-inspired profile that is smallest at \(k\) and grows smoothly away from it. The direction \(\mathbf{n}_t\) rotates with a score-derived heading profile, so the virtual vessel is not a parallel copy. Its speed and course are recovered by finite differences in the ENU frame.</p>
+      <div class="table-wrap">
+        <table class="tax" style="max-width:560px;margin:0 auto">
+          <thead><tr><th>Risk level</th><th>DCPA (NM)</th><th>TCPA (min)</th></tr></thead>
+          <tbody>
+            <tr><td>CRITICAL</td><td>&lt; 0.1</td><td>&lt; 3</td></tr>
+            <tr style="background:#fde3cf"><td><b>DANGEROUS</b></td><td><b>0.1&ndash;0.3</b></td><td><b>3&ndash;5</b></td></tr>
+            <tr><td>CLOSE</td><td>0.3&ndash;0.5</td><td>5&ndash;10</td></tr>
+            <tr><td>WATCH</td><td>0.5&ndash;1.0</td><td>10&ndash;15</td></tr>
+            <tr><td>MONITOR</td><td>&ge; 1.0</td><td>&ge; 15</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">Close-approach risk levels, compiled from IMO and maritime safety references and computed with IMO vessel metadata for cargo ships and tankers.</p>
+      <figure class="fig">
+        <div class="anim-box anim-step"><iframe src="anim/a3.html" loading="lazy" title="Animated figure: A3 close approach, step by step"></iframe></div>
+        <figcaption>A3 step by step around a real OMTAD own-ship track. The score profile here is illustrative. Rings are the DCPA risk bands, and hulls are drawn to scale in the zoomed views.</figcaption>
+      </figure>
+      <p><b>Labeling rule.</b> The sample stacks the two tracks, \(\tilde{\mathcal{R}}^{(i)}=[\mathcal{R}^{(i)};\mathcal{V}^{(i)}]\), and \(y^{(i)}_t=1\) for \(t\in\{k-1,k,k+1\}\) on both rows, so \(\mathbf{y}^{(i)}\in\{0,1\}^{2T}\). Limiting the event to three timestamps filters out normal co-travelling and keeps A3 to short-term proximity of at most three hours, consistent with the CPA view of collision risk under COLREGs (Rules 7&ndash;8).</p>
+      <figure class="fig">
+        <img src="static/images/examples.png" alt="Equation-grounded anomaly examples for A1, A2 and A3" loading="lazy">
+        <figcaption>Synthesized and labeled examples from the benchmark. A1: scattered position spikes. A2: a deviation that leaves and rejoins the route. A3: the own ship (green) and the virtual vessel (orange) converge at timestamps 5&ndash;7.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- Rarity -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">Rare Is Not the Same as Anomalous</h2>
+      <p>With equation-grounded anomalies in hand, we can ask how many of them a rarity rule would find. Rank the timestamps by statistical sparsity, flag the top \(p\%\), and measure the recall of equation-grounded anomalies at a 5% anomaly ratio.</p>
+      <div class="recall" id="recall">
+        <div class="ctl"><label for="recall-p">Rarest timestamps flagged</label><input id="recall-p" type="range" min="0" max="9" step="1" value="3"><span class="pval val" style="text-align:right">20%</span></div>
+        <div class="row"><span>A1 &middot; Unexpected AIS activity</span><div class="track"><div class="bar A1" style="background:#d7261e"></div></div><span class="val A1"></span></div>
+        <div class="row"><span>A2 &middot; Route deviation</span><div class="track"><div class="bar A2" style="background:#173f5f"></div></div><span class="val A2"></span></div>
+        <div class="row"><span>A3 &middot; Close approach</span><div class="track"><div class="bar A3" style="background:#8a3b12"></div></div><span class="val A3"></span></div>
+        <div class="msg"></div>
+      </div>
+      <p class="caption">Recall of equation-grounded anomalies under sparsity-based selection (Table 5 of the paper). Drag the slider.</p>
+      <p>Route deviations (A2) are rare enough to be caught. Position spikes (A1) and close approaches (A3) mostly are not. Even with half of all timestamps flagged, a rarity rule finds 44.4% of A1 and 65.2% of A3. In feature space, the two kinds of anomalies occupy different regions for A1 and A3. <b>Physically meaningful anomalies are not necessarily rare.</b></p>
+      <figure class="fig">
+        <img src="static/images/pca.png" alt="PCA of sparsity-based and equation-grounded anomalies" loading="lazy">
+        <figcaption>Sparsity-based (blue) and equation-grounded (red) anomalies in feature space (PCA), with the same number of anomalous timestamps. A1 and A3 separate clearly, A2 overlaps.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- Scorer validation -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">Is the LLM Scorer Reliable?</h2>
+      <p><b>Type-aware profiles.</b> We query the scorer once per anomaly type on \(N=1000\) normal segments. A1 produces sparse peaks whose positions vary across segments. A2 forms broad contiguous high-score regions. A3 is centred on an anchor. Each pattern matches the synthesis rule of its type, so the scorer does not simply favour fixed positions.</p>
+      <figure class="fig">
+        <img src="static/images/score_distribution.png" alt="Per-timestamp LLM scores for 100 segments, per anomaly type" loading="lazy">
+        <figcaption>Per-timestamp LLM scores for 100 of the 1,000 sampled segments (\(T=12\)), sorted by argmax.</figcaption>
+      </figure>
+      <div class="columns is-vcentered">
+        <div class="column is-6">
+          <figure class="fig" style="margin:0">
+            <img src="static/images/score_repeatability.png" alt="Selection frequency over 100 repeated queries" loading="lazy">
+            <figcaption>Selection frequency of each timestamp over \(R=100\) repeated queries with the same input, at three temperatures.</figcaption>
+          </figure>
+        </div>
+        <div class="column is-6">
+          <p><b>Repeatable decisions.</b> The synthesizer uses score rankings, not exact values. Over 100 repeated queries at temperatures 0.2, 0.3 and 0.4, the selected timestamps stay the same for all three types.</p>
+          <p><b>Backbone agreement.</b> Qwen3 4B, 8B and 14B agree on where anomalies fit, with pairwise Pearson \(r\) from 0.52 to 0.71 on A1 and A2 over 6,289 segments per type. No model size introduces a systematic bias.</p>
+        </div>
+      </div>
+      <p><b>Expert check.</b> Five researchers from KRISO each rated 30 synthesized samples per type, 450 ratings in total. Most samples were judged operationally plausible. A3 was most often judged too severe (50.0%), consistent with separations at the edge of the critical range. Against two coastline datasets, over 98.6% of synthesized A3 points remain at sea.</p>
+      <div class="stats">
+        <div class="stat"><b>76.7%</b><span>A1 judged plausible</span></div>
+        <div class="stat"><b>83.3%</b><span>A2 judged plausible</span></div>
+        <div class="stat"><b>100.0%</b><span>A3 judged plausible</span></div>
+        <div class="stat"><b>&gt; 98.6%</b><span>A3 points at sea</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Benchmark -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">A Benchmark by Anomaly Type</h2>
+      <p>We build the benchmark on <b>OMTAD</b>, a public AIS dataset off the western coast of Australia (2018&ndash;2020), using cargo and tanker tracks. Their stable, repeated routes suit structurally controlled anomalies. Segments have \(T\in\{12,24\}\), and anomalies are synthesized at four segment-level ratios (1, 3, 5 and 10%). Evaluation is <b>strictly point-wise</b>: per-timestamp predictions are compared with the labels, with no point adjustment, event matching or window tolerance. We report AUROC, AUPRC and the best F1 over thresholds. Sixteen baselines cover classical methods, dedicated time-series anomaly detection models, and forecasting models that score each timestamp by its MSE prediction error.</p>
+      <div class="stats">
+        <div class="stat"><b>3</b><span>anomaly types</span></div>
+        <div class="stat"><b>2</b><span>window lengths</span></div>
+        <div class="stat"><b>4</b><span>anomaly ratios</span></div>
+        <div class="stat"><b>16</b><span>baselines</span></div>
+      </div>
+
+      <div class="metric-tabs" role="group" aria-label="Metric">
+        <button type="button" class="on" aria-pressed="true">AUROC</button><button type="button" aria-pressed="false">AUPRC</button><button type="button" aria-pressed="false">Best F1</button>
+      </div>
+      <div class="table-wrap">
+        <table class="results" id="results-table">
+          <thead>
+            <tr class="top"><th></th><th colspan="2" class="sep">A1 &middot; Unexpected AIS activity</th><th colspan="2" class="sep">A2 &middot; Route deviation</th><th colspan="2" class="sep">A3 &middot; Close approach</th></tr>
+            <tr class="sub"><th>Model</th><th class="sep">\(T\)=12</th><th>\(T\)=24</th><th class="sep">\(T\)=12</th><th>\(T\)=24</th><th class="sep">\(T\)=12</th><th>\(T\)=24</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="caption">Timestamp-level results at a 5% anomaly ratio, <span id="results-metric">AUROC</span> (Table 6 of the paper). Bold and underline mark the best and second-best value per column. With AUROC selected, values below 52 are greyed out as near chance.</p>
+
+      <h4 class="title is-5">A1: position spikes stay close to chance</h4>
+      <p>Forecasting models with prediction-error scores do best, led by Informer at \(T=12\) (AUROC 54.59) and VanillaTransformer at \(T=24\) (AUROC 53.46). Reconstruction-based anomaly models stay near AUROC 44&ndash;52. A position-only spike leaves the kinematic signals intact, so it is easily confused with normal positional variation.</p>
+      <h4 class="title is-5">A2: route deviations are the most detectable</h4>
+      <p>Kinematic deviations leave a clear SOG and COG signature. VanillaTransformer leads at \(T=12\) (AUROC 94.39, Best F1 38.85) and OmniAnomaly at \(T=24\) (AUROC 94.70, Best F1 34.80). The leading model changes with the window length.</p>
+      <h4 class="title is-5">A3: close approaches need pairwise reasoning</h4>
+      <p>Anomaly Transformer leads at \(T=12\) (AUROC 75.42), and LSTM leads at \(T=24\) (AUROC 66.59). Most other anomaly models stay near chance, and no model leads across both window lengths. A single trajectory cannot show a relational event. Giving the model the pair helps clearly:</p>
+      <div class="table-wrap">
+        <table class="results small">
+          <thead>
+            <tr class="top"><th></th><th></th><th class="sep">Single</th><th colspan="4" class="sep">Pairwise inter-vessel input</th></tr>
+            <tr class="sub"><th>Ratio</th><th>\(T\)</th><th class="sep">LSTM</th><th class="sep">LSTM Concat</th><th>LSTM Diff</th><th class="sep">STGVAD Concat</th><th>STGVAD Diff</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1%</td><td>12</td><td class="sep">3.59</td><td class="sep">4.79</td><td class="best">8.28</td><td class="sep">7.51</td><td class="second">8.14</td></tr>
+            <tr><td></td><td>24</td><td class="sep">2.24</td><td class="sep">2.03</td><td class="second">4.40</td><td class="sep">3.36</td><td class="best">6.59</td></tr>
+            <tr><td>3%</td><td>12</td><td class="sep">9.89</td><td class="sep">21.04</td><td class="best">31.99</td><td class="sep">27.20</td><td class="second">28.12</td></tr>
+            <tr><td></td><td>24</td><td class="sep">6.23</td><td class="sep">7.58</td><td class="second">17.18</td><td class="sep">17.01</td><td class="best">26.56</td></tr>
+            <tr><td>5%</td><td>12</td><td class="sep">16.13</td><td class="sep">32.69</td><td class="second">41.99</td><td class="sep">39.19</td><td class="best">42.41</td></tr>
+            <tr><td></td><td>24</td><td class="sep">10.82</td><td class="sep">13.48</td><td>22.76</td><td class="sep second">28.85</td><td class="best">38.44</td></tr>
+            <tr><td>10%</td><td>12</td><td class="sep">29.86</td><td class="sep">49.66</td><td class="second">55.86</td><td class="sep">55.23</td><td class="best">57.54</td></tr>
+            <tr><td></td><td>24</td><td class="sep">19.77</td><td class="sep">28.83</td><td>39.15</td><td class="sep second">47.29</td><td class="best">53.74</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="caption">A3 F1 with single-trajectory and pairwise inputs (Table 7 of the paper). Concat joins the two vessels&rsquo; features, Diff encodes their differences. These runs are supervised (70/15/15 split) and single-run, so they are not comparable with the table above.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Conclusion -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <div class="content has-text-justified">
+      <h2 class="title is-3">Takeaways</h2>
+      <ul>
+        <li><b>Detection depends on the match between a type&rsquo;s cue and a model&rsquo;s inductive bias.</b> Position-only spikes (A1) leave kinematics intact and stay hard. Kinematic deviations (A2) are learnable. Near misses (A3) need explicit pairwise reasoning beyond a single trajectory.</li>
+        <li><b>Domain-defined supervision beats sparsity-based labels.</b> Rarity misses most equation-grounded A1 and A3 anomalies, even with half of all timestamps flagged.</li>
+        <li><b>The pipeline is dataset-agnostic.</b> It needs only standard AIS fields, whatever the region or temporal resolution. Extending it to other vessel types, regions and broader anomaly taxonomies is future work.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="BibTeX">
+  <div class="container is-max-desktop content">
+    <h2 class="title">BibTeX</h2>
+    <pre class="bib"><button class="copy-btn" type="button">Copy</button><code>@inproceedings{hwang2026redefining,
+  title     = {Redefining Maritime Anomaly Detection via Equation-Grounded Synthetic Anomalies},
+  author    = {Hwang, Youngseok and Bae, Sungho and Lee, Dohun and Seo, Jaeeun and Kim, Jeehong and Lee, Wonhee and Park, Hyunwoo},
+  booktitle = {Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.2},
+  series    = {KDD '26},
+  year      = {2026},
+  address   = {Jeju Island, Republic of Korea},
+  publisher = {ACM},
+  doi       = {10.1145/3770855.3818984}
+}</code></pre>
+    <p class="is-size-7" style="color:#6b7280">This work was supported by the Korea Research Institute of Ships and Ocean Engineering (KRISO) Endowment Project &ldquo;Digital Service Development to Support Marine Digital Transformation&rdquo; funded by the Ministry of Oceans and Fisheries (Grant No. 2520001041, PES5950), by IITP under the &ldquo;Leading Generative AI Human Resources Development&rdquo; grant (IITP-2024-RS-2024-00397085) funded by MSIT, and by the Korea Health Technology R&amp;D Project through KHIDI funded by the Ministry of Health &amp; Welfare (Grant No. RS-2025-02307233).</p>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="container">
+    <div class="content has-text-centered">
+      <a class="icon-link" href="https://dl.acm.org/doi/10.1145/3770855.3818984" aria-label="Paper"><i class="fas fa-file-pdf"></i></a>&nbsp;&nbsp;
+      <a class="icon-link" href="https://github.com/snudial/open-maritime-anomaly-detection" aria-label="Code"><i class="fab fa-github"></i></a>
+    </div>
+    <div class="columns is-centered">
+      <div class="column is-8">
+        <div class="content has-text-centered is-size-7">
+          <p>The page layout follows <a href="https://nerfies.github.io/">Nerfies</a>, licensed under a <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/">Creative Commons Attribution-ShareAlike 4.0 International License</a>. The animations use real OMTAD segments (Masek et al., 2021).</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

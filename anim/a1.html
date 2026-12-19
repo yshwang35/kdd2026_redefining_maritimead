@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A1: Unexpected AIS activity, step by step</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<link rel="stylesheet" href="common.css">
+</head>
+<body>
+<div class="wrap">
+<main class="fig" role="group" aria-label="Animated figure: A1, unexpected AIS activity. On a real OMTAD cargo segment, the reported position jumps sideways at three timestamps while speed and course stay the same. The jump size is set by the segment's own mean perpendicular distance and the LLM score, and the same rule is then applied to other segments.">
+  <div class="map"><svg id="map" viewBox="0 0 620 400" preserveAspectRatio="xMidYMid slice"></svg></div>
+  <div class="strip"><svg id="strip" viewBox="0 0 620 130"></svg></div>
+  <aside class="side"><span class="tag">A1 &middot; Single-vessel anomaly</span><div class="steps" id="steps"></div></aside>
+  <nav class="controls" id="controls" aria-label="Animation steps"></nav>
+  <div class="progress"><i></i></div>
+</main>
+</div>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+(() => {
+  'use strict';
+  const A = AIS, W = 620, H = 400, TH_P = 3;
+  const C = { g: '#2f9a48', gs: '#9fd3aa', r: '#d7261e', rs: '#f4b4ae', navy: '#173f5f', gray: '#9aa1ad' };
+  const sb = (x, f = 9) => `<tspan baseline-shift="sub" font-size="${f}">${x}</tspan>`;
+  const km = m => (m >= 1000 ? A.fmt(m / 1000, 2) + ' km' : A.fmt(m) + ' m');
+
+  /* A1 synthesis, following the paper: mu_PED is the mean perpendicular distance over all triplets,
+     and each selected point is pushed across the track until PED >= theta_p (1 + a_t) mu_PED. */
+  function synth(id) {
+    const seg = AIS_SEGMENTS[id], g = A.prep(seg), P = g.P, T = g.T;
+    const a = A.minmax(seg.a1);
+    const sel = A.topK(a, 3, i => i > 0 && i < T - 1).sort((x, y) => x - y);
+    const peds = [];
+    for (let k = 1; k < T - 1; k++) peds[k] = Math.abs(A.pedSigned(P[k - 1], P[k], P[k + 1]).d);
+    const mu = A.mean(peds.filter(v => v != null));
+    const Q = P.map(p => p.slice()), info = {};
+    sel.forEach((t, j) => {
+      const { d, n } = A.pedSigned(P[t - 1], P[t], P[t + 1]);
+      const target = TH_P * (1 + a[t]) * mu, s = j % 2 ? -1 : 1;
+      const alpha = Math.max(100, Math.sign(d) === s ? target - Math.abs(d) : target + Math.abs(d));
+      Q[t] = A.add(P[t], n, alpha * s);
+      info[t] = { d, n, s, target, ped: Math.abs(d + alpha * s), foot: A.add(P[t], n, -d) };
+    });
+    const top = sel.slice().sort((x, y) => a[y] - a[x] || x - y)[0];
+    return { id, g, P, Q, T, a, sel, peds, mu, info, top, full: A.fit(P, W, H, 0.1) };
+  }
+  const M = synth('2018CargoApr105-2');
+  const GEN = ['2018CargoApr116-1', '2018CargoApr122-0', '2018CargoApr137-4'].map(synth);
+
+  /* The geometry of the rule at one timestamp: the baseline p_{t-1} -> p_{t+1}, the threshold lines,
+     and the point moving out to the threshold. */
+  function geom(D, t, pr, cam, w, h, o = {}) {
+    const F = A.proj(cam, w, h), I = D.info[t], a = D.P[t - 1], c = D.P[t + 1];
+    const dir = A.sub(c, a), L = Math.hypot(dir[0], dir[1]), u = [dir[0] / L, dir[1] / L];
+    const ea = A.add(a, u, -L), ec = A.add(c, u, L);
+    const up = [A.add(ea, I.n, I.target), A.add(ec, I.n, I.target)], dn = [A.add(ea, I.n, -I.target), A.add(ec, I.n, -I.target)];
+    const band = [up[0], up[1], dn[1], dn[0]].map(F);
+    let s = `<polygon points="${band.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="#fff" opacity="${(0.55 * (o.op == null ? 1 : o.op)).toFixed(2)}"/>`;
+    s += A.line(F(up[0]), F(up[1]), { c: C.r, w: 1.3, dash: '7 5', op: 0.8 * (o.op == null ? 1 : o.op) });
+    s += A.line(F(dn[0]), F(dn[1]), { c: C.r, w: 1.3, dash: '7 5', op: 0.8 * (o.op == null ? 1 : o.op) });
+    s += A.line(F(ea), F(ec), { c: C.navy, w: 1.5, dash: '2 5', op: o.op });
+    const q = A.vlerp(D.P[t], D.Q[t], A.smooth(pr)), cur = Math.abs(A.pedSigned(a, q, c).d);
+    s += A.dot(F(D.P[t]), 4.5, C.g, { op: pr > 0 ? 0.45 : 1, stroke: '#fff', sw: 1.2 });
+    if (o.dim !== false) {
+      s += A.line(F(I.foot), F(q), { c: C.navy, w: 1.6, op: o.op });
+      const mid = F(A.vlerp(I.foot, q, 0.5));
+      if (o.label !== false) s += A.text([mid[0] + 8, mid[1] + 4], `PED = ${km(cur)}`, { size: o.size || 13, c: C.navy, bold: true, halo: true, op: o.op });
+    }
+    if (pr > 0) s += A.cross(F(q), o.cr || 6, C.r, { w: o.cw || 2.8 });
+    if (o.thr !== false) {
+      const lp = F(A.add(A.vlerp(ea, ec, 0.5 + (o.thrShift || 0.18)), I.n, I.target * I.s));
+      s += A.text([lp[0], lp[1] - 6], `θ${sb('p')}(1+a${sb('t')})μ${sb('PED', 8)} = ${km(I.target)}`, { size: o.size || 13, c: C.r, anchor: 'middle', halo: true, op: o.op });
+    }
+    return s;
+  }
+  function track(D, F, o = {}) {
+    let s = A.pl(D.P.map(F), { c: C.g, w: o.w || 2, op: o.op == null ? 0.9 : o.op });
+    D.P.forEach((p, t) => { if (!(o.hide && o.hide.includes(t))) s += A.dot(F(p), o.r || 3.6, C.g, { stroke: '#fff', sw: 1 }); });
+    return s;
+  }
+  function crosses(D, F, list, o = {}) {
+    return list.map(t => A.line(F(D.P[t]), F(D.Q[t]), { c: C.r, w: 1, dash: '3 3', op: 0.6 }) + A.cross(F(D.Q[t]), o.r || 5.5, C.r, { w: 2.6 })).join('');
+  }
+  const base = cam => A.sea(W, H) + A.grid(cam, W, H);
+  const decor = (cam, unit = 'km') => A.scalebar(cam, W, H, unit) + A.north(W, { y: H - 48, x: 22 });
+  const aBars = (D, o = {}) => ({
+    label: ['a', 't'], vals: D.a, prog: o.prog,
+    colors: D.a.map((_, i) => (o.red && D.sel.includes(i) ? C.r : '#b9c0ca')),
+    texts: D.a.map((v, i) => (o.red && D.sel.includes(i) ? A.fmt(v, 2) : null)), op: o.op
+  });
+  const yRow = (D, prog, op) => ({ label: ['y', 't'], vals: D.P.map((_, i) => (D.sel.includes(i) ? 1 : 0)), prog, op });
+
+  const steps = [
+    { kicker: 'Situation', title: 'The reported position jumps, the motion does not',
+      html: '<p>A cargo ship sails its usual leg. At a few timestamps the <b>AIS position report</b> lands off the track, while the reported <b>speed (SOG) and course (COG)</b> stay as before. This is a sensor-induced position spike.</p><p class="note">Chase camera on a real OMTAD segment. Green: where the ship went. Red: what AIS reported.</p>', dur: 9.5 },
+    { kicker: 'Track noise', title: 'Measure how wiggly this track already is',
+      html: '<p>Every track has its own small zigzag. We measure it as the mean perpendicular Euclidean distance (PED) of each fix from the line joining its neighbours.</p>',
+      eq: ['\\mu_{\\mathrm{PED}}=\\frac{1}{T-2}\\sum_{k=1}^{T-2}\\mathrm{PED}\\big(\\mathbf{p}_{k-1},\\mathbf{p}_{k},\\mathbf{p}_{k+1}\\big)'], dur: 7 },
+    { kicker: 'LLM score', title: 'The LLM only says where',
+      html: '<p>The LLM reads the segment, its statistics and the A1 definition, and returns a plausibility score per timestamp. We keep the <b>top-K</b> timestamps (here <i>K/T</i> = 0.25).</p>',
+      eq: ['\\mathbf{a}=f_{\\mathrm{LLM}}\\big(\\mathcal{R},\\mathbf{s},\\mathcal{P}\\big)\\in[0,1]^{T}'],
+      note: 'Scores shown are Qwen3-8B outputs for this segment. They never become coordinates or labels.', dur: 6.5 },
+    { kicker: 'Equation', title: 'The equation says how far',
+      html: '<p>Each selected fix moves across the track until its PED clears a threshold. The threshold is <b>three times this track\u2019s own noise</b>, scaled up by the score.</p>',
+      eq: ['\\begin{aligned}&\\mathrm{PED}\\big(\\mathbf{p}_{t-1},\\tilde{\\mathbf{p}}_{t},\\mathbf{p}_{t+1}\\big)\\\\ &\\qquad\\ge\\ \\theta_p\\,(1+a_t)\\,\\mu_{\\mathrm{PED}},\\quad \\theta_p=3\\end{aligned}'],
+      note: 'Only LAT and LON change. SOG and COG keep their reported values.', dur: 14 },
+    { kicker: 'Label', title: 'Label the moved timestamps',
+      html: '<p>Labels come from the rule, not from a person or the LLM.</p>',
+      eq: ['y_t=\\begin{cases}1 & t \\text{ injected}\\\\ 0 & \\text{otherwise}\\end{cases}'],
+      note: 'At map scale the spikes are hard to see. Most baselines reach only AUROC 54 on A1, just above chance.', dur: 6 },
+    { kicker: 'Any track', title: 'Same equation, any track',
+      html: '<p>Because the threshold is relative to each segment\u2019s own noise, one rule fits quiet and wiggly tracks alike. Nothing is tuned per track.</p><p class="note">Three more real OMTAD segments. The lens zooms on the highest-scored spike.</p>', dur: 15 }
+  ];
+
+  const svg = document.getElementById('map'), strip = document.getElementById('strip');
+  const chaseW = 36000;
+  const zoomCam = (D, t) => { const I = D.info[t]; return { ...{ x: 0, y: 0 }, ...(() => { const c = A.add(I.foot, I.n, I.s * I.target * 0.55); return { x: c[0], y: c[1] }; })(), w: 6 * I.target }; };
+
+  function render(S) {
+    const { i, u } = S;
+    let m = '', st = '';
+    if (i === 0) {
+      const tau = 11 * A.lin(u, 0.04, 0.95), pos = A.along(M.P, tau), cam = { x: pos.p[0], y: pos.p[1], w: chaseW }, F = A.proj(cam, W, H);
+      m += base(cam);
+      const done = M.P.map((_, t) => t).filter(t => t <= tau + 1e-6);
+      m += A.pl(done.map(t => M.P[t]).concat([pos.p]).map(F), { c: C.g, w: 2.4 });
+      m += A.pl(M.P.slice(Math.floor(tau)).map(F), { c: C.g, w: 1.2, op: 0.25, dash: '4 5' });
+      m += A.pl(done.map(t => F(M.Q[t])), { c: C.r, w: 1.1, op: 0.55, dash: '5 4' });
+      done.forEach(t => {
+        const age = tau - t, rep = M.sel.includes(t);
+        const q = F(rep ? M.Q[t] : M.P[t]);
+        if (age < 0.7) m += A.ring(q, 5 + age * 34, rep ? C.r : C.g, { w: 1.6, op: 1 - age / 0.7 });
+        if (rep) m += A.line(F(M.P[t]), q, { c: C.r, w: 1, dash: '3 3', op: 0.7 }) + A.cross(q, 6.5, C.r, { w: 2.8 });
+        else m += A.dot(q, 4.3, C.g, { stroke: '#fff', sw: 1.2 });
+      });
+      m += A.ship(F(pos.p), pos.h, 15, '#173f5f', { stroke: '#fff', sw: 1.2 });
+      const j = Math.floor(tau + 1e-6), jumped = M.sel.includes(j) && tau - j < 0.95;
+      m += A.hud([12, 12], [
+        { t: `t = ${j} h`, bold: true },
+        { t: `reported SOG ${A.fmt(M.g.sog[j], 1)} kn, COG ${A.fmt(M.g.cog[j])}\u00b0` },
+        jumped ? { t: `position jumped ${A.fmt(A.dist(M.P[j], M.Q[j]) / 1000, 1)} km, SOG/COG unchanged`, c: C.r, bold: true }
+               : { t: 'position consistent with the track', c: C.g }
+      ], { w: 268 });
+      m += decor(cam);
+      const mx = Math.max(...M.g.sog) * 1.12;
+      st = A.strip({ bars: { label: ['SOG', ''], unit: 'kn', vals: M.g.sog.map(v => v / mx), prog: M.g.sog.map((_, k) => A.clamp((tau - k) * 3 + 0.0001)), colors: M.g.sog.map(() => C.gs), texts: M.g.sog.map(v => A.fmt(v, 1)) },
+        hi: M.sel.filter(t => t <= tau), cursor: tau });
+    } else if (i === 1) {
+      const endChase = { x: M.P[11][0], y: M.P[11][1], w: chaseW }, cam = A.camLerp(endChase, M.full, A.ph(u, 0, 0.22)), F = A.proj(cam, W, H);
+      m += base(cam) + track(M, F);
+      const prog = A.lin(u, 0.25, 0.85) * 10, k = Math.min(10, 1 + Math.floor(prog));
+      if (u > 0.25 && u < 0.9) m += A.line(F(M.P[k - 1]), F(M.P[k + 1]), { c: C.navy, w: 1.6, dash: '5 4' }) + A.ring(F(M.P[k]), 9, C.navy, { w: 1.8 });
+      m += A.hud([12, 12], [{ t: 'Perpendicular distance of each fix', bold: true }, { t: `from the line through its neighbours` },
+        { t: u > 0.84 ? `\u03bc${sb('PED', 8)} = ${A.fmt(M.mu)} m (mean of 10 triplets)` : 'measuring \u2026', c: u > 0.84 ? C.navy : '#5f6673', bold: u > 0.84 }], { w: 262 });
+      m += decor(cam);
+      const mx = Math.max(...M.peds.filter(v => v != null)) * 1.1;
+      st = A.strip({ bars: { label: ['PED', 'k'], unit: 'm', vals: M.peds.map(v => (v == null ? null : v / mx)), prog: M.peds.map((_, kk) => A.clamp(prog - (kk - 1))), colors: M.peds.map(() => '#8fb3cf'), texts: M.peds.map(v => (v == null ? null : A.fmt(v))), ref: { v: M.mu / mx, label: `\u03bc = ${A.fmt(M.mu)} m`, c: C.navy, op: A.ph(u, 0.82, 0.92) } } });
+    } else if (i === 2) {
+      const cam = M.full, F = A.proj(cam, W, H);
+      m += base(cam) + track(M, F);
+      const red = u > 0.55, pulse = 0.5 + 0.5 * Math.sin(S.te * 6);
+      if (red) M.sel.forEach(t => { m += A.ring(F(M.P[t]), 10 + 3 * pulse, C.r, { w: 2 }) + A.text([F(M.P[t])[0] + 14, F(M.P[t])[1] - 10], `t = ${t}`, { size: 13, c: C.r, bold: true, halo: true }); });
+      m += A.hud([12, 12], [{ t: `top-K timestamps, K = 3`, bold: true }, { t: red ? `selected t = ${M.sel.join(', ')}` : 'scoring \u2026', c: red ? C.r : '#5f6673' }], { w: 220 });
+      m += decor(cam);
+      const mx = Math.max(...M.peds.filter(v => v != null)) * 1.1;
+      st = A.strip({ bars: { label: ['PED', 'k'], vals: M.peds.map(v => (v == null ? null : v / mx)), colors: M.peds.map(() => '#8fb3cf'), op: 1 - A.ph(u, 0, 0.12) }, noAxis: true })
+         + A.strip({ noBg: true, bars: aBars(M, { red, prog: M.a.map((_, k) => A.ph(u, 0.12 + k * 0.025, 0.3 + k * 0.025)), op: A.ph(u, 0.08, 0.16) }), hi: red ? M.sel : [] });
+    } else if (i === 3) {
+      const j = Math.min(2, Math.floor(u * 3)), v = u * 3 - j, t = M.sel[j];
+      const prevCam = j === 0 ? M.full : zoomCam(M, M.sel[j - 1]), Z = zoomCam(M, t);
+      const cam = v < 0.2 ? A.camLerp(prevCam, M.full, v / 0.2) : A.camLerp(M.full, Z, (v - 0.2) / 0.22), F = A.proj(cam, W, H);
+      const pr = A.ph(v, 0.5, 0.78);
+      m += base(cam) + track(M, F, { hide: M.sel.slice(0, j + 1) });
+      m += crosses(M, F, M.sel.slice(0, j));
+      m += geom(M, t, pr, cam, W, H, { op: A.ph(v, 0.32, 0.46) });
+      const I = M.info[t];
+      m += A.hud([12, 12], [
+        { t: `t = ${t}: a${sb('t')} = ${A.fmt(M.a[t], 2)}, \u03bc${sb('PED', 8)} = ${A.fmt(M.mu)} m`, bold: true },
+        { t: `threshold = 3 \u00d7 ${A.fmt(1 + M.a[t], 2)} \u00d7 ${A.fmt(M.mu)} m = ${km(I.target)}`, c: C.r },
+        { t: pr > 0.95 ? `PED of the moved fix = ${km(I.ped)}  \u2713` : 'moving the fix across the track \u2026', c: pr > 0.95 ? C.navy : '#5f6673', bold: pr > 0.95 }
+      ], { w: 330 });
+      m += decor(cam);
+      st = A.strip({ bars: aBars(M, { red: true }), hi: M.sel, cursor: t });
+    } else if (i === 4) {
+      const cam = A.camLerp(zoomCam(M, M.sel[2]), M.full, A.ph(u, 0, 0.25)), F = A.proj(cam, W, H);
+      m += base(cam) + track(M, F, { hide: M.sel }) + crosses(M, F, M.sel);
+      M.sel.forEach(t => { m += A.text([F(M.Q[t])[0] + 10, F(M.Q[t])[1] - 9], `t = ${t}`, { size: 13, c: C.r, bold: true, halo: true, op: A.ph(u, 0.3, 0.45) }); });
+      m += A.hud([12, 12], [{ t: 'Labels from the injection rule', bold: true }, { t: `y${sb('t')} = 1 at t = ${M.sel.join(', ')}`, c: C.r }, { t: 'SOG and COG rows unchanged', c: '#5f6673' }], { w: 230, op: A.ph(u, 0.25, 0.4) });
+      m += decor(cam);
+      st = A.strip({ bars: aBars(M, { red: true, op: 0.35 }), rows: [yRow(M, M.P.map((_, k) => A.ph(u, 0.3 + k * 0.035, 0.42 + k * 0.035)))], hi: M.sel });
+    } else {
+      const j = Math.min(2, Math.floor(u * 3)), v = u * 3 - j, D = GEN[j];
+      const op = A.ph(v, 0, 0.08) * (1 - A.ph(v, 0.93, 1)), cam = D.full, F = A.proj(cam, W, H);
+      m += base(cam) + `<g opacity="${op.toFixed(3)}">` + track(D, F, { hide: D.sel }) + crosses(D, F, D.sel);
+      const t = D.top, I = D.info[t], lc = [W - 92, 96], lr = 76;
+      m += A.ring(F(D.Q[t]), 12, C.navy, { w: 1.6 }) + A.line(F(D.Q[t]), lc, { c: C.navy, w: 1, dash: '3 3', op: 0.7 });
+      const lcam = { x: A.add(I.foot, I.n, I.s * I.target * 0.5)[0], y: A.add(I.foot, I.n, I.s * I.target * 0.5)[1], w: 5 * I.target };
+      m += A.lens(lc, lr, (c2, w2, h2) => {
+        const F2 = A.proj(c2, w2, h2);
+        return A.pl(D.P.map(F2), { c: C.g, w: 2 }) + geom(D, t, 1, c2, w2, h2, { label: false, thr: false, cr: 5, cw: 2.4, size: 11 });
+      }, lcam, { label: `\u00d7${A.fmt(cam.w / lcam.w)} zoom on t = ${t}` });
+      m += A.hud([12, 12], [
+        { t: `segment ${D.id.replace('2018Cargo', '')} (cargo, 2018)`, bold: true },
+        { t: `\u03bc${sb('PED', 8)} = ${A.fmt(D.mu)} m, top-3 at t = ${D.sel.join(', ')}` },
+        { t: `PED of spikes ${D.sel.map(s => km(D.info[s].ped)).join(', ')}`, c: C.r }
+      ], { w: 268 });
+      m += '</g>' + decor(cam);
+      st = A.strip({ bars: aBars(D, { red: true, op }), rows: [yRow(D, null, op)], hi: D.sel });
+    }
+    svg.innerHTML = m; strip.innerHTML = st;
+  }
+  A.player({ steps, render });
+})();
+</script>
+</body>
+</html>

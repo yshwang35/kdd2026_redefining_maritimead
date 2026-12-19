@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A3: Close approach, step by step</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<link rel="stylesheet" href="common.css">
+<style>
+  .risk { width: 100%; border-collapse: collapse; font-size: 1.3cqw; margin-top: .6cqw; }
+  .risk td { padding: .2cqw .5cqw; border-bottom: 1px solid #eceff3; }
+  .risk td:nth-child(2), .risk td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+  .risk tr.on td { background: #fde3cf; font-weight: bold; }
+  .risk i { display: inline-block; width: 1cqw; height: 1cqw; border-radius: 50%; margin-right: .4cqw; vertical-align: -.1cqw; }
+  @container (max-width: 620px) { .risk { font-size: 2.6cqw; } .risk i { width: 2cqw; height: 2cqw; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<main class="fig" role="group" aria-label="Animated figure: A3, close approach. Around a real OMTAD own-ship track, a virtual vessel is built by offsetting the track sideways. The offset is smallest at the anchor timestamp chosen from the scores, where it equals a separation sampled from the 0.1 to 0.3 nautical mile DANGEROUS band, and grows away from it. Both rows of the pair are labeled at the three timestamps around the anchor.">
+  <div class="map"><svg id="map" viewBox="0 0 620 400" preserveAspectRatio="xMidYMid slice"></svg></div>
+  <div class="strip"><svg id="strip" viewBox="0 0 620 130"></svg></div>
+  <aside class="side"><span class="tag inter">A3 &middot; Inter-vessel anomaly</span><div class="steps" id="steps"></div></aside>
+  <nav class="controls" id="controls" aria-label="Animation steps"></nav>
+  <div class="progress"><i></i></div>
+</main>
+</div>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+(() => {
+  'use strict';
+  const A = AIS, W = 620, H = 400, NM = A.NM, DT = 3600;
+  const C = { g: '#2f9a48', r: '#d7261e', o: '#f29f05', od: '#c77f00', navy: '#173f5f' };
+  const sb = (x, f = 9) => `<tspan baseline-shift="sub" font-size="${f}">${x}</tspan>`;
+  const sp = (x, f = 9) => `<tspan baseline-shift="super" font-size="${f}">${x}</tspan>`;
+  const LEVELS = [   // Table 2 of the paper (DCPA bands)
+    { name: 'CRITICAL', lo: 0, hi: 0.1, c: '#e2483d' }, { name: 'DANGEROUS', lo: 0.1, hi: 0.3, c: '#f28c28' },
+    { name: 'CLOSE', lo: 0.3, hi: 0.5, c: '#f2c94c' }, { name: 'WATCH', lo: 0.5, hi: 1.0, c: '#bfe0c8' }, { name: 'MONITOR', lo: 1.0, hi: 99, c: null }];
+  const level = nm => LEVELS.find(L => nm < L.hi);
+
+  /* A3 synthesis, following the paper and the released code: anchor k = argmax a_t, virtual velocity from
+     speed statistics, n_k perpendicular to the relative velocity u, D~ in the DANGEROUS band, a CPA-like
+     distance profile d_t that is smallest at k, and n_t rotated by a heading profile theta(t). */
+  function synth(id, c, side) {
+    const seg = AIS_SEGMENTS[id], g = A.prep(seg), P = g.P, T = g.T;
+    const a = P.map((_, t) => +(0.12 + 0.78 * Math.exp(-((t - c) ** 2) / (2 * 1.5 ** 2)) + 0.03 * Math.sin(1.7 * t)).toFixed(2));
+    const k = A.argmax(a), S = [k - 1, k, k + 1].filter(t => t >= 0 && t < T);
+    const vo = A.headingVec(g.cog[k]).map(x => x * g.sog[k] * A.KN), vv = vo.map(x => x * 1.08), u = A.sub(vv, vo);
+    const un = Math.max(Math.hypot(u[0], u[1]), 0.05);
+    let nk = [-u[1] / un, u[0] / un]; if (side === 'right') nk = [-nk[0], -nk[1]];
+    const sev = A.clamp(0.6 * A.mean(S.map(t => a[t])) + 0.4 * a[k]);
+    const Dnm = 0.3 - 0.2 * sev, Dm = Dnm * NM;
+    const Dedge = Math.min(2 * NM, Math.max(2 * Dm, Dm + 0.2 * NM));
+    const d = P.map((_, t) => Math.sqrt(Dm ** 2 + (un * DT * (t - k)) ** 2));
+    P.forEach((_, t) => {
+      if (!S.includes(t)) { const kk = t < S[0] ? S[0] - t : t - S[S.length - 1]; d[t] = Math.max(d[t], Dedge + kk * 0.8 * NM) * 3; }
+      else d[t] = t === k ? Dm : Math.max(d[t], Dm + 5);
+    });
+    const thMax = 15 + 55 * sev, th = P.map((_, t) => thMax * Math.max(0, 1 - Math.abs(t - k) / 2) * (side === 'left' ? 1 : -1));
+    const n = th.map(x => A.rot(nk, x)), V = P.map((p, t) => A.add(p, n[t], d[t]));
+    const order = P.map((_, t) => t).sort((x, y) => Math.abs(x - k) - Math.abs(y - k) || x - y);
+    return { id, g, P, V, T, a, k, S, vo, vv, u, nk, n, d, Dnm, Dm, sev, side, order,
+      full: A.fit(P.concat(V), W, H, 0.1), anchor: { x: P[k][0] + nk[0] * Dm * 0.5, y: P[k][1] + nk[1] * Dm * 0.5, w: 2.4 * NM } };
+  }
+  const M = synth('2018CargoApr126-2', 6.2, 'left');
+  const GEN = [synth('2018CargoApr131-2', 4.3, 'right'), synth('2018CargoApr138-0', 7.1, 'left'), synth('2018CargoApr1-0', 5.2, 'right')];
+
+  const base = (cam, w = W, h = H) => A.sea(w, h) + A.grid(cam, w, h);
+  const decor = (cam, unit) => A.scalebar(cam, W, H, unit || (cam.w < 15 * NM ? 'NM' : 'km')) + A.north(W, { y: H - 48, x: 22 });
+  function rings(F, ctr, o = {}) {
+    const k = F.k; let s = '';
+    [...LEVELS].reverse().forEach(L => { if (L.c) s += A.ring(ctr, L.hi * NM * k, L.c, { fill: L.c, w: 0, op: (o.op == null ? 1 : o.op) * (o.hot === L.name ? 0.62 : 0.3) }); });
+    LEVELS.forEach(L => { if (L.hi < 50) s += A.ring(ctr, L.hi * NM * k, '#8a6d3b', { w: 0.8, op: 0.45 * (o.op == null ? 1 : o.op) }); });
+    if (o.labels !== false) LEVELS.slice(0, 4).forEach(L => {
+      const r = ((L.lo + L.hi) / 2) * NM * k, ang = 0.8;
+      if (r > 14) s += A.text([ctr[0] + r * Math.cos(ang), ctr[1] + r * Math.sin(ang)], L.name, { size: 10.5, anchor: 'middle', c: '#6b4a1a', halo: true, op: o.op, bold: o.hot === L.name });
+    });
+    return s;
+  }
+  const hull = (F, p, h, fill, o = {}) => A.ship(F(p), h, Math.max(o.min || 8, 110 * F.k), fill, { stroke: '#fff', sw: 1.2, op: o.op });
+  function tracks(D, F, o = {}) {
+    let s = A.pl(D.P.map(F), { c: C.g, w: 2.2 });
+    if (o.virtual !== false) s += A.pl(D.V.map(F), { c: C.o, w: 2.2, op: o.vop });
+    D.P.forEach((p, t) => { s += A.dot(F(p), 3.4, C.g, { stroke: '#fff', sw: 1 }); });
+    if (o.virtual !== false) D.V.forEach((p, t) => { s += A.dot(F(p), 3.4, C.o, { stroke: '#fff', sw: 1, op: o.vop }); });
+    if (o.marks) D.S.forEach(t => { s += A.cross(F(D.P[t]), 5, C.r, { w: 2.4, op: o.marks }) + A.cross(F(D.V[t]), 5, C.r, { w: 2.4, op: o.marks }); });
+    return s;
+  }
+  function anchorLens(D, lc, lr, op) {
+    const lcam = { x: D.P[D.k][0] + D.nk[0] * D.Dm * 0.5, y: D.P[D.k][1] + D.nk[1] * D.Dm * 0.5, w: 1.5 * NM };
+    return A.lens(lc, lr, (c2, w2, h2) => {
+      const F2 = A.proj(c2, w2, h2), h = A.bearing(D.P[D.k], D.P[Math.min(D.k + 1, D.T - 1)]);
+      return rings(F2, F2(D.P[D.k]), { hot: 'DANGEROUS', labels: false }) + A.pl(D.P.map(F2), { c: C.g, w: 2 }) + A.pl(D.V.map(F2), { c: C.o, w: 2 })
+        + A.line(F2(D.P[D.k]), F2(D.V[D.k]), { c: C.navy, w: 1.4, dash: '3 3' })
+        + hull(F2, D.P[D.k], h, C.g, { min: 6 }) + hull(F2, D.V[D.k], A.bearing(D.V[D.k], D.V[Math.min(D.k + 1, D.T - 1)]), C.o, { min: 6 })
+        + A.text([w2 / 2, h2 - 16], `${A.fmt(D.Dnm, 2)} NM at t = ${D.k}`, { size: 12, anchor: 'middle', bold: true, c: C.navy, halo: true });
+    }, lcam, { op, label: 'closest approach, DCPA rings' });
+  }
+  const aBars = (D, o = {}) => ({ label: ['a', 't'], vals: D.a, prog: o.prog, op: o.op,
+    colors: D.a.map((_, t) => (o.red && D.S.includes(t) ? (t === D.k ? C.r : '#ec8a83') : '#b9c0ca')),
+    texts: D.a.map((v, t) => (o.red && t === D.k ? A.fmt(v, 2) : null)) });
+  const pairRows = (D, prog, op) => [
+    { label: ['y', 'o'], vals: D.P.map((_, t) => (D.S.includes(t) ? 1 : 0)), prog, op },
+    { label: ['y', 'v'], vals: D.P.map((_, t) => (D.S.includes(t) ? 1 : 0)), prog, op, color: C.r }];
+
+  const riskTable = `<table class="risk">${LEVELS.map(L => `<tr class="${L.name === 'DANGEROUS' ? 'on' : ''}"><td><i style="background:${L.c || '#fff'};border:1px solid #c9b48a"></i>${L.name}</td><td>${L.hi > 50 ? '\u2265 1.0' : L.lo === 0 ? '< 0.1' : L.lo + '\u2013' + L.hi} NM</td><td>${['< 3', '3\u20135', '5\u201310', '10\u201315', '\u2265 15'][LEVELS.indexOf(L)]} min</td></tr>`).join('')}</table>`;
+  const steps = [
+    { kicker: 'Situation', title: 'Two ships pass a few hundred metres apart',
+      html: '<p>A near miss is a <b>pairwise</b> event: neither track is unusual alone. Public AIS data has no labeled near-miss pairs, so we construct the counterpart.</p><p class="note">Camera follows the own ship (green) on a real OMTAD track. Rings are the DCPA risk bands. Hulls are drawn to scale (200 m).</p>', dur: 10 },
+    { kicker: 'Anchor', title: 'The scores fix when it happens',
+      html: '<p>The own-ship track is <b>never modified</b>. The encounter is centred on the top-scored timestamp, and the track is expressed in a local east-north (ENU) frame at that point.</p>',
+      eq: ['k=\\arg\\max_j a_j,\\qquad \\text{window } \\{k-1,\\,k,\\,k+1\\}'],
+      note: 'A3 score profiles are unimodal around mid-segment. The profile in this animation is illustrative.', dur: 7 },
+    { kicker: 'Geometry', title: 'Relative motion sets the side and the gap',
+      html: '<p>The virtual ship gets a velocity from speed statistics. The lateral direction is perpendicular to the relative velocity, and the minimum gap is drawn from the <b>DANGEROUS</b> band.</p>',
+      eq: ['\\mathbf{u}=\\mathbf{v}^{(v)}-\\mathbf{v}^{(o)},\\quad \\mathbf{n}_k\\perp\\mathbf{u},\\quad \\widetilde{D}\\in[0.1,\\,0.3]\\ \\mathrm{NM}'],
+      html2: riskTable, dur: 10 },
+    { kicker: 'Equation', title: 'Offset the own track, closest at k',
+      html: '<p>Each virtual fix is the own-ship fix plus a lateral offset. The gap equals <i>D\u0303</i> at <i>k</i> and grows smoothly away from it, and <b>n</b><sub><i>t</i></sub> rotates so the virtual ship is not a parallel copy.</p>',
+      eq: ['\\mathbf{p}^{(v)}_t=\\mathbf{p}^{(o)}_t+d_t\\,\\mathbf{n}_t,\\qquad t=0,\\dots,T-1'],
+      note: 'Speed and course of the virtual ship come from finite differences of its positions.', dur: 11 },
+    { kicker: 'Label', title: 'Label both rows of the pair',
+      html: '<p>The sample stacks the two tracks into 2<i>T</i> rows. The same three timestamps are labeled on both, which limits an event to at most three hours.</p>',
+      eq: ['\\begin{aligned}&\\tilde{\\mathcal{R}}=[\\mathcal{R};\\mathcal{V}],\\quad \\mathbf{y}\\in\\{0,1\\}^{2T}\\\\ &y_t=1\\ \\text{for}\\ t\\in\\{k-1,k,k+1\\},\\ 0\\ \\text{otherwise}\\end{aligned}'], dur: 7 },
+    { kicker: 'Any track', title: 'Same equation, any own ship',
+      html: '<p>The construction needs only the own ship\u2019s positions and velocity, which every AIS feed has. The gap comes from published DCPA thresholds, not from this dataset.</p><p class="note">Three more real OMTAD own-ship tracks. The lens shows the closest approach.</p>', dur: 15 }
+  ];
+  steps[2].html += steps[2].html2;
+
+  const svg = document.getElementById('map'), strip = document.getElementById('strip');
+  function dBars(D, prog, op) {
+    const lo = Math.log10(0.1), hi = Math.log10(Math.max(...D.d) / NM * 1.15);
+    return { label: ['d', 't'], unit: 'NM, log', vals: D.d.map(x => (Math.log10(x / NM) - lo) / (hi - lo)), prog, op,
+      colors: D.d.map((_, t) => (t === D.k ? C.r : D.S.includes(t) ? '#ec8a83' : '#f6c87a')), texts: D.d.map(x => (x / NM < 1 ? A.fmt(x / NM, 2) : A.fmt(x / NM, 1))) };
+  }
+
+  function render(St) {
+    const { i, u } = St, D = M;
+    let m = '', st = '';
+    if (i === 0) {
+      const tau = D.k - 0.75 + 1.5 * A.lin(u, 0.03, 0.95), po = A.along(D.P, tau), pv = A.along(D.V, tau);
+      const cam = { x: po.p[0], y: po.p[1], w: 3.4 * NM }, F = A.proj(cam, W, H), sep = A.dist(po.p, pv.p) / NM, L = level(sep);
+      m += base(cam) + rings(F, F(po.p), { hot: L.name });
+      m += A.pl(D.P.map(F), { c: C.g, w: 2, op: 0.6 }) + A.pl(D.V.map(F), { c: C.o, w: 2, op: 0.6 });
+      m += A.line(F(po.p), F(pv.p), { c: C.navy, w: 1.4, dash: '4 3' });
+      const oc = F(po.p), vLeft = F(pv.p)[0] < oc[0];
+      m += A.text([oc[0] + (vLeft ? 20 : -20), oc[1] - 18], `${A.fmt(sep, 2)} NM`, { size: 14, bold: true, c: C.navy, halo: true, anchor: vLeft ? 'start' : 'end' });
+      m += hull(F, po.p, po.h, C.g) + hull(F, pv.p, pv.h, C.o);
+      m += A.hud([12, 12], [{ t: `t = ${A.fmt(tau, 1)} h`, bold: true }, { t: `separation ${A.fmt(sep, 2)} NM` }, { t: `${L.name} band`, c: L.name === 'DANGEROUS' || L.name === 'CRITICAL' ? C.r : '#6b4a1a', bold: true }], { w: 200 });
+      m += decor(cam, 'NM');
+      st = A.strip({ bars: { ...dBars(D), label: ['sep', 't'] }, hi: [D.k], cursor: tau });
+    } else if (i === 1) {
+      const z = { x: D.P[D.k][0], y: D.P[D.k][1], w: 3.4 * NM }, cam = A.camLerp(z, A.fit(D.P, W, H, 0.12), A.ph(u, 0, 0.25)), F = A.proj(cam, W, H);
+      m += base(cam) + A.pl(D.P.map(F), { c: C.g, w: 2.2 });
+      D.P.forEach(p => { m += A.dot(F(p), 3.4, C.g, { stroke: '#fff', sw: 1 }); });
+      const red = u > 0.55, ap = A.ph(u, 0.6, 0.75), c0 = F(D.P[D.k]);
+      if (red) {
+        m += A.ring(c0, 11, C.r, { w: 2 });
+        m += A.arrow(c0, [c0[0] + 60 * ap, c0[1]], C.navy, { w: 1.8, op: ap }) + A.arrow(c0, [c0[0], c0[1] - 60 * ap], C.navy, { w: 1.8, op: ap });
+        m += A.text([c0[0] + 66, c0[1] + 4], 'E', { size: 13, bold: true, c: C.navy, op: ap }) + A.text([c0[0] - 4, c0[1] - 66], 'N', { size: 13, bold: true, c: C.navy, op: ap });
+        D.S.forEach(t => { if (t !== D.k) m += A.ring(F(D.P[t]), 8, '#ec8a83', { w: 1.8, op: ap }); });
+      }
+      m += A.hud([12, 12], [{ t: 'Own ship o, real track', bold: true, c: C.g }, { t: red ? `anchor k = ${D.k}, window {${D.S.join(', ')}}` : 'scoring \u2026', c: red ? C.r : '#5f6673' }], { w: 230 });
+      m += decor(cam);
+      st = A.strip({ bars: aBars(D, { red, prog: D.a.map((_, t) => A.ph(u, 0.2 + t * 0.025, 0.38 + t * 0.025)) }), hi: red ? D.S : [] });
+    } else if (i === 2) {
+      const z1 = { x: D.P[D.k][0], y: D.P[D.k][1], w: 6 * NM }, cam = A.camLerp(A.fit(D.P, W, H, 0.12), D.anchor, A.ph(u, 0, 0.18)), F = A.proj(cam, W, H);
+      const c0 = F(D.P[D.k]), h = A.bearing(D.P[D.k], D.P[Math.min(D.k + 1, D.T - 1)]);
+      const pick = A.ph(u, 0.55, 0.8), wob = (1 - pick) * (0.5 + 0.5 * Math.sin(St.te * 4)), Dshow = pick > 0 ? A.lerp(0.1 + 0.2 * wob, D.Dnm, pick) : 0.3;
+      m += base(cam) + rings(F, c0, { hot: u > 0.5 ? 'DANGEROUS' : null, op: A.ph(u, 0.12, 0.25) });
+      m += A.pl(D.P.map(F), { c: C.g, w: 2, op: 0.7 });
+      const hv = A.headingVec(h), L0 = 92, sc = v => [v[0], -v[1]];
+      const ov = sc(hv);
+      m += A.arrow(c0, [c0[0] + ov[0] * L0 * A.ph(u, 0.15, 0.3), c0[1] + ov[1] * L0 * A.ph(u, 0.15, 0.3)], C.g, { w: 2.4, op: A.ph(u, 0.15, 0.2) });
+      m += A.text([c0[0] + ov[0] * (L0 + 14) - 8, c0[1] + ov[1] * (L0 + 14)], `v${sp('(o)')}`, { size: 14, c: C.g, bold: true, halo: true, op: A.ph(u, 0.25, 0.3) });
+      const nkS = sc(D.nk), vs = F(A.add(D.P[D.k], D.nk, Dshow * NM));
+      if (u > 0.3) {
+        const ap = A.ph(u, 0.3, 0.42);
+        m += A.arrow(vs, [vs[0] + ov[0] * L0 * 1.08 * ap, vs[1] + ov[1] * L0 * 1.08 * ap], C.o, { w: 2.4, op: ap });
+        m += A.text([vs[0] + ov[0] * (L0 * 1.08 + 14) + 6, vs[1] + ov[1] * (L0 * 1.08 + 14)], `v${sp('(v)')}`, { size: 14, c: C.od, bold: true, halo: true, op: ap });
+      }
+      if (u > 0.42) {
+        const ap = A.ph(u, 0.42, 0.52), ext = 170;
+        m += A.line([c0[0] - nkS[0] * ext * 0.4, c0[1] - nkS[1] * ext * 0.4], [c0[0] + nkS[0] * ext, c0[1] + nkS[1] * ext], { c: C.navy, w: 1.4, dash: '6 4', op: ap });
+        m += A.text([c0[0] + nkS[0] * ext + 4, c0[1] + nkS[1] * ext - 6], `n${sb('k')} \u22a5 u`, { size: 14, c: C.navy, bold: true, halo: true, op: ap });
+        const ub = [W - 120, 175];
+        m += `<g opacity="${ap.toFixed(2)}">` + A.text([ub[0] - 30, ub[1] + 24], 'relative velocity', { size: 12, c: '#5f6673' })
+          + A.arrow(ub, [ub[0] + ov[0] * 60, ub[1] + ov[1] * 60], C.g, { w: 1.8 }) + A.arrow(ub, [ub[0] + ov[0] * 66, ub[1] + ov[1] * 66], C.o, { w: 1.2, dash: '3 2' })
+          + A.arrow([ub[0] + ov[0] * 60, ub[1] + ov[1] * 60], [ub[0] + ov[0] * 74, ub[1] + ov[1] * 74], '#5f6673', { w: 2.2, head: 6 })
+          + A.text([ub[0] + ov[0] * 74 + 8, ub[1] + ov[1] * 74 + 4], 'u', { size: 14, bold: true, italic: true, c: '#5f6673' }) + '</g>';
+      }
+      if (u > 0.55) {
+        m += A.line(c0, vs, { c: C.r, w: 2.2 });
+        const mid = [(c0[0] + vs[0]) / 2, (c0[1] + vs[1]) / 2];
+        m += A.text([mid[0] - nkS[1] * 14, mid[1] + nkS[0] * 14], `D\u0303 = ${A.fmt(Dshow, 2)} NM`, { size: 14, c: C.r, bold: true, halo: true, anchor: 'middle' });
+        m += hull(F, A.add(D.P[D.k], D.nk, Dshow * NM), h, C.o, { op: A.ph(u, 0.55, 0.62) });
+      }
+      m += hull(F, D.P[D.k], h, C.g);
+      m += A.hud([12, 12], [{ t: `own ship at anchor t = ${D.k}`, bold: true }, { t: `SOG ${A.fmt(D.g.sog[D.k], 1)} kn, COG ${A.fmt(D.g.cog[D.k])}\u00b0` },
+        { t: u > 0.8 ? `D\u0303 = ${A.fmt(D.Dnm, 2)} NM (DANGEROUS)` : 'sampling D\u0303 in [0.1, 0.3] NM \u2026', c: C.r, bold: u > 0.8 }], { w: 240 });
+      m += decor(cam, 'NM');
+      st = A.strip({ bars: aBars(D, { red: true }), hi: D.S, cursor: D.k });
+    } else if (i === 3) {
+      const cam = A.camLerp(D.anchor, D.full, A.ph(u, 0.05, 0.5)), F = A.proj(cam, W, H);
+      m += base(cam) + A.pl(D.P.map(F), { c: C.g, w: 2.2 });
+      D.P.forEach(p => { m += A.dot(F(p), 3.4, C.g, { stroke: '#fff', sw: 1 }); });
+      const shown = D.order.filter((t, r) => u > 0.08 + 0.055 * r);
+      const vt = shown.slice().sort((x, y) => x - y);
+      for (let r = 1; r < vt.length; r++) if (vt[r] === vt[r - 1] + 1) m += A.line(F(D.V[vt[r - 1]]), F(D.V[vt[r]]), { c: C.o, w: 2.2 });
+      shown.forEach(t => {
+        const r = D.order.indexOf(t), g = A.ph(u, 0.08 + 0.055 * r, 0.14 + 0.055 * r);
+        m += A.arrow(F(D.P[t]), F(A.vlerp(D.P[t], D.V[t], g)), t === D.k ? C.r : '#e0a24a', { w: 1.3, head: 6, op: 0.85 });
+        if (g > 0.95) m += A.dot(F(D.V[t]), 3.6, C.o, { stroke: '#fff', sw: 1 });
+      });
+      if (u < 0.5) m += rings(F, F(D.P[D.k]), { hot: 'DANGEROUS', labels: false, op: 1 - A.ph(u, 0.3, 0.5) });
+      m += A.hud([12, 12], [{ t: `virtual ship v = own track + d${sb('t')} n${sb('t')}`, bold: true, c: C.od }, { t: `d${sb('k')} = ${A.fmt(D.Dnm, 2)} NM, d grows to ${A.fmt(Math.max(...D.d) / NM, 0)} NM`, c: '#5f6673' },
+        { t: `n${sb('t')} rotates up to ${A.fmt(15 + 55 * D.sev)}\u00b0 near k`, c: '#5f6673' }], { w: 270 });
+      m += decor(cam);
+      st = A.strip({ bars: dBars(D, D.P.map((_, t) => A.ph(u, 0.08 + 0.055 * D.order.indexOf(t), 0.14 + 0.055 * D.order.indexOf(t)))), hi: D.S });
+    } else if (i === 4) {
+      const cam = D.full, F = A.proj(cam, W, H);
+      m += base(cam) + tracks(D, F, { marks: A.ph(u, 0.2, 0.35) });
+      const vLeft = F(D.V[0])[0] < F(D.P[0])[0];
+      m += A.text([F(D.P[0])[0] + (vLeft ? 10 : -10), F(D.P[0])[1] + 4], 'own ship o', { size: 13, c: C.g, bold: true, halo: true, anchor: vLeft ? 'start' : 'end' }) + A.text([F(D.V[0])[0] + (vLeft ? -10 : 10), F(D.V[0])[1] + 4], 'virtual ship v', { size: 13, c: C.od, bold: true, halo: true, anchor: vLeft ? 'end' : 'start' });
+      m += anchorLens(D, [W - 92, 96], 76, A.ph(u, 0.1, 0.25));
+      m += decor(cam);
+      st = A.strip({ bars: aBars(D, { red: true, op: 0.35 }), rows: pairRows(D, D.P.map((_, t) => A.ph(u, 0.3 + t * 0.03, 0.4 + t * 0.03))), hi: D.S });
+    } else {
+      const j = Math.min(2, Math.floor(u * 3)), v = u * 3 - j, G = GEN[j];
+      const op = A.ph(v, 0, 0.08) * (1 - A.ph(v, 0.93, 1)), cam = G.full, F = A.proj(cam, W, H);
+      m += base(cam) + `<g opacity="${op.toFixed(3)}">` + tracks(G, F, { marks: 1 });
+      m += anchorLens(G, [W - 92, 96], 76, 1);
+      m += A.hud([12, 12], [{ t: `own ship ${G.id.replace('2018Cargo', '')} (cargo, 2018)`, bold: true },
+        { t: `anchor k = ${G.k}, virtual ship on the ${G.side}` }, { t: `D\u0303 = ${A.fmt(G.Dnm, 2)} NM (DANGEROUS)`, c: C.r }], { w: 250 });
+      m += '</g>' + decor(cam);
+      st = A.strip({ bars: aBars(G, { red: true, op }), rows: pairRows(G, null, op), hi: G.S, noAxis: false });
+    }
+    svg.innerHTML = m; strip.innerHTML = st;
+  }
+  A.player({ steps, render });
+})();
+</script>
+</body>
+</html>

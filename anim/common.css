@@ -1,0 +1,82 @@
+/* Shared styles for the animated figures. All sizes are in cqw (1cqw = 1% of the figure width),
+   so each figure scales as one piece inside its iframe. */
+:root {
+  color-scheme: light;
+  --ink: #1f2430;
+  --soft: #5f6673;
+  --faint: #9aa1ad;
+  --sea: #eaf5f9;
+  --sea-line: #d2e8f0;
+  --normal: #2f9a48;
+  --normal-soft: #9fd3aa;
+  --anom: #d7261e;
+  --anom-soft: #f4b4ae;
+  --virtual: #f29f05;
+  --accent: #8a3b12;
+  --navy: #173f5f;
+  --panel: #f7f8fa;
+  --line: #e2e5ea;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; background: transparent; }
+body { font-family: "Times New Roman", "Nimbus Roman", Times, serif; color: var(--ink); overflow: hidden; }
+.wrap { width: 100%; height: 100%; container-type: inline-size; display: grid; place-items: start center; }
+.fig { position: relative; width: 100%; aspect-ratio: 1000 / 615; background: #fff; overflow: hidden; }
+
+/* Map, strip and side panel. */
+.map { position: absolute; left: 1.6cqw; top: 1.6cqw; width: 62cqw; height: 40cqw; border-radius: .6cqw; overflow: hidden; border: 1px solid var(--line); }
+.map svg, .strip svg { display: block; width: 100%; height: 100%; }
+.strip { position: absolute; left: 1.6cqw; top: 42.6cqw; width: 62cqw; height: 13cqw; }
+.side { position: absolute; left: 65.6cqw; top: 1.6cqw; width: 32.8cqw; height: 54cqw; }
+.tag { display: inline-block; font-size: 1.25cqw; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: var(--navy); padding: .25cqw .8cqw; border-radius: .4cqw; }
+.tag.inter { background: var(--accent); }
+.steps { position: relative; margin-top: 1.2cqw; height: 50cqw; }
+.step { position: absolute; inset: 0; opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.step.on { opacity: 1; pointer-events: auto; }
+.kicker { font-size: 1.3cqw; color: var(--soft); letter-spacing: .02em; }
+.step h3 { margin: .3cqw 0 .9cqw; font-size: 2.15cqw; line-height: 1.18; font-weight: bold; }
+.step p { margin: 0 0 .9cqw; font-size: 1.55cqw; line-height: 1.38; }
+.step p b { color: var(--ink); }
+.eq { margin: .8cqw 0 .6cqw; padding: .7cqw .8cqw; background: var(--panel); border: 1px solid var(--line); border-radius: .5cqw; font-size: 1.45cqw; overflow: hidden; }
+.eq .katex-display { margin: .2cqw 0; }
+.eq .katex { font-size: 1.05em; }
+.note { font-size: 1.25cqw; color: var(--soft); line-height: 1.35; }
+.hl-r { color: var(--anom); font-weight: bold; }
+.hl-g { color: var(--normal); font-weight: bold; }
+.hl-o { color: #c77f00; font-weight: bold; }
+
+/* Controls. */
+.controls { position: absolute; left: 0; right: 0; bottom: 1.1cqw; display: flex; align-items: center; justify-content: center; gap: .9cqw; }
+.controls button { display: grid; place-items: center; width: 3.1cqw; height: 3.1cqw; min-width: 24px; min-height: 24px; color: var(--navy); border: 1px solid #cfd6df; background: #fff; border-radius: .5cqw; cursor: pointer; padding: 0; }
+.controls button:hover { background: #f1f5f9; }
+.controls button:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.controls svg { width: 55%; height: 55%; fill: currentColor; }
+.dots { display: flex; gap: .7cqw; align-items: center; }
+.dots button { width: auto; min-width: 0; height: auto; min-height: 0; border: 0; background: none; padding: .3cqw; display: flex; align-items: center; gap: .5cqw; font-family: inherit; font-size: 1.25cqw; color: var(--faint); }
+.dots button:hover { background: none; color: var(--soft); }
+.dots button i { display: block; width: 1.05cqw; height: 1.05cqw; min-width: 7px; min-height: 7px; border-radius: 50%; background: #cfd6df; }
+.dots button.on { color: var(--navy); }
+.dots button.on i { background: var(--navy); }
+.dots button span { white-space: nowrap; }
+.progress { position: absolute; left: 1.6cqw; right: 1.6cqw; bottom: 0; height: .3cqw; background: #eef1f4; }
+.progress i { display: block; height: 100%; width: 0; background: var(--navy); opacity: .55; }
+
+/* Phones: the side panel moves under the map and the text grows. The parent page uses the same aspect ratio. */
+@container (max-width: 620px) {
+  .fig { aspect-ratio: 1000 / 1600; }
+  .map { left: 2cqw; top: 2cqw; width: 96cqw; height: 62cqw; }
+  .strip { left: 2cqw; top: 64.5cqw; width: 96cqw; height: 20cqw; }
+  .side { left: 4cqw; top: 86cqw; width: 92cqw; height: 64cqw; }
+  .tag { font-size: 2.8cqw; }
+  .steps { height: 60cqw; }
+  .kicker { font-size: 3cqw; }
+  .step h3 { font-size: 4.6cqw; }
+  .step p { font-size: 3.6cqw; }
+  .eq { font-size: 3.2cqw; }
+  .note { font-size: 3cqw; }
+  .controls { bottom: 2.4cqw; gap: 2cqw; }
+  .controls button { width: 6.5cqw; height: 6.5cqw; }
+  .dots button span { display: none; }
+  .dots button i { width: 2.2cqw; height: 2.2cqw; }
+  .progress { height: .6cqw; }
+}
