@@ -118,6 +118,7 @@
 
   const svg = document.getElementById('map'), strip = document.getElementById('strip');
   const chaseW = 36000;
+  const jumpText = d => `position jumped ${A.fmt(d / 1000, 1)} km, SOG/COG unchanged`;
   const zoomCam = (D, t) => { const I = D.info[t]; return { ...{ x: 0, y: 0 }, ...(() => { const c = A.add(I.foot, I.n, I.s * I.target * 0.55); return { x: c[0], y: c[1] }; })(), w: 6 * I.target }; };
 
   function render(S) {
@@ -142,9 +143,9 @@
       m += A.hud([12, 12], [
         { t: `t = ${j} h`, bold: true },
         { t: `reported SOG ${A.fmt(M.g.sog[j], 1)} kn, COG ${A.fmt(M.g.cog[j])}\u00b0` },
-        jumped ? { t: `position jumped ${A.fmt(A.dist(M.P[j], M.Q[j]) / 1000, 1)} km, SOG/COG unchanged`, c: C.r, bold: true }
+        jumped ? { t: jumpText(A.dist(M.P[j], M.Q[j])), c: C.r, bold: true }
                : { t: 'position consistent with the track', c: C.g }
-      ], { w: 268 });
+      ], { w: 268, also: [{ t: jumpText(Math.max(...M.sel.map(t => A.dist(M.P[t], M.Q[t])))), bold: true }] });
       m += decor(cam);
       const mx = Math.max(...M.g.sog) * 1.12;
       st = A.strip({ bars: { label: ['SOG', ''], unit: 'kn', vals: M.g.sog.map(v => v / mx), prog: M.g.sog.map((_, k) => A.clamp((tau - k) * 3 + 0.0001)), colors: M.g.sog.map(() => C.gs), texts: M.g.sog.map(v => A.fmt(v, 1)) },

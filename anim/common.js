@@ -125,9 +125,21 @@
     const x = W - (o.x || 22), y = o.y || 24;
     return `<g opacity=".75"><path d="M${x},${y - 12} L${x + 5},${y + 3} L${x},${y} L${x - 5},${y + 3} Z" fill="#1f2430"/>${text([x, y + 15], 'N', { size: 11, anchor: 'middle' })}</g>`;
   }
-  /* A small box of text lines in the map corner. */
+  /* Width of one text line in the figure font (markup such as subscripts is dropped, so it errs on the wide side). */
+  const measureCtx = document.createElement('canvas').getContext('2d'), widthCache = new Map();
+  function textWidth(s, size, bold) {
+    const key = `${bold ? 1 : 0}|${size}|${s}`;
+    if (!widthCache.has(key)) {
+      measureCtx.font = `${bold ? 'bold ' : ''}${size}px ${getComputedStyle(document.body).fontFamily}`;
+      widthCache.set(key, measureCtx.measureText(String(s).replace(/<[^>]*>/g, '')).width);
+    }
+    return widthCache.get(key);
+  }
+  /* A small box of text lines in the map corner. It widens to fit its longest line. */
   function hud(p, lines, o = {}) {
-    const lh = o.lh || 17, w = o.w || 190, h = lines.length * lh + 10;
+    const lh = o.lh || 17, h = lines.length * lh + 10;
+    const need = Math.max(...lines.concat(o.also || []).map(L => textWidth(L.t, L.size || 13, L.bold))) + 20;   // o.also: lines that take turns with these, so the box keeps one width
+    const w = Math.min(Math.max(o.w || 190, need), 620 - p[0] - 8);
     let s = `<g opacity="${o.op == null ? 1 : n2(o.op)}"><rect x="${p[0]}" y="${p[1]}" width="${w}" height="${h}" rx="5" fill="#fff" fill-opacity=".92" stroke="#d9dee5"/>`;
     lines.forEach((L, i) => { s += text([p[0] + 9, p[1] + 5 + lh * (i + 0.78)], L.t, { size: L.size || 13, c: L.c, bold: L.bold }); });
     return s + '</g>';
